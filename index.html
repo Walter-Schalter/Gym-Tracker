@@ -92,8 +92,8 @@
       --surface-4: #323741;
       --sheet: #13161b;
       --raised: #232830;
-      --line: rgba(255, 255, 255, 0.07);
-      --line-2: rgba(255, 255, 255, 0.12);
+      --line: rgba(255, 255, 255, 0.055);
+      --line-2: rgba(255, 255, 255, 0.11);
       --field-line: #434a57;
       --ink: #f5f6f8;
       --ink-2: #aab1bd;
@@ -889,10 +889,10 @@
 
     /* ---------- Karten & Überschriften ------------------------------------------ */
     .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); }
-    .card-pad { padding: 16px; }
-    .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 0; }
-    .card-head + .card-body { padding-top: 14px; }
-    .card-body { padding: 16px; }
+    .card-pad { padding: 18px; }
+    .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 18px 0; }
+    .card-head + .card-body { padding-top: 16px; }
+    .card-body { padding: 18px; }
     .card-title { font-size: 1.125rem; font-weight: 750; letter-spacing: -0.02em; line-height: 1.25; }
     .card-sub { margin-top: 2px; color: var(--ink-3); font-size: 0.8125rem; font-weight: 500; }
 
@@ -1049,7 +1049,7 @@
     .tiles--rule { gap: 0; }
     .view > .tiles { padding: 14px 16px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); }
 
-    .badge { display: inline-flex; align-items: center; gap: 4px; min-height: 21px; padding: 0 8px; border-radius: var(--r-full); background: var(--surface-3); color: var(--ink-2); font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; }
+    .badge { display: inline-flex; align-items: center; gap: 4px; min-height: 21px; padding: 0 8px; border-radius: var(--r-full); background: var(--surface-2); color: var(--ink-3); font-size: 0.6875rem; font-weight: 650; letter-spacing: 0.02em; white-space: nowrap; }
     .badge--accent { background: var(--accent-tint); color: var(--accent); }
     .badge--warn { background: var(--warn-tint); color: var(--warn); }
     .badge--drop { background: var(--drop-tint); color: var(--drop); }
@@ -1258,20 +1258,24 @@
     .ring.is-zero .ring-fill { opacity: 0; }
 
     /* ---------- Training: Übungskarte ---------------------------------------------- */
-    .ex-list { display: flex; flex-direction: column; gap: 12px; }
+    .ex-list { display: flex; flex-direction: column; gap: 14px; }
     .ex-card { scroll-margin-top: calc(var(--sat) + 76px); transition: border-color var(--t-med) ease, background-color var(--t-med) ease; }
     .ex-card[data-enter] { animation: card-in var(--t-slow) var(--ease-out) both; }
     @keyframes card-in { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: none; } }
     .ex-card.is-done { border-color: var(--accent-line); background: linear-gradient(180deg, var(--accent-wash), transparent 110px), var(--surface); }
 
     .ex-head { display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 0; }
-    .ex-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 12px 4px 10px 16px; border-radius: var(--r-md); }
+    .ex-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 13px 4px 11px 16px; border-radius: var(--r-md); }
     .ex-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
     .ex-meta { display: flex; align-items: center; gap: 8px; }
-    .ex-name { font-size: 1.1875rem; font-weight: 750; line-height: 1.22; letter-spacing: -0.02em; overflow-wrap: break-word; overflow-wrap: anywhere; }
+    .ex-card:not(.is-collapsed) .ex-meta .overline { display: none; }
+    .ex-card:not(.is-collapsed) .ex-titles { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
+    .ex-card:not(.is-collapsed) .ex-meta { order: 2; }
+    .ex-card:not(.is-collapsed) .ex-name { order: 1; flex: 1; min-width: 0; }
+    .ex-name { font-size: 1.125rem; font-weight: 750; line-height: 1.24; letter-spacing: -0.02em; overflow-wrap: break-word; overflow-wrap: anywhere; }
     .ex-sub { display: none; color: var(--ink-3); font-size: 0.8125rem; line-height: 1.35; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
     .ex-card.is-collapsed .ex-sub { display: -webkit-box; }
-    .ex-count { flex: none; display: inline-flex; align-items: center; gap: 3px; min-height: 19px; padding: 0 7px; border-radius: var(--r-full); background: var(--surface-3); color: var(--ink-2); font-size: 0.6875rem; font-weight: 750; }
+    .ex-count { flex: none; display: inline-flex; align-items: center; gap: 3px; min-height: 20px; padding: 0 8px; border-radius: var(--r-full); background: var(--surface-2); color: var(--ink-3); font-size: 0.6875rem; font-weight: 700; }
     .ex-count .icon { width: 11px; height: 11px; stroke-width: 3.2; }
     .ex-count.is-done { background: var(--accent-tint-2); color: var(--accent); }
     .ex-chevron { width: 18px; height: 18px; color: var(--ink-3); transition: transform var(--t-med) var(--ease-out); }
@@ -1286,10 +1290,10 @@
     /* Ohne „inert“ (iOS < 15.5) spränge die Tastatur-Navigation sonst in unsichtbare Felder: Eingeklapptes nach der Animation ausblenden */
     .ex-body-wrap > *, .log-body-wrap > *, .plan-body-wrap > *, .lib-body-wrap > * { transition: visibility 0s; }
     .ex-card.is-collapsed .ex-body-wrap > *, .log:not(.is-open) > .log-body-wrap > *, .plan-day:not(.is-open) .plan-body-wrap > *, .lib-ex:not(.is-open) .lib-body-wrap > * { visibility: hidden; transition: visibility 0s linear var(--t-slow); }
-    .ex-body { display: flex; flex-direction: column; gap: 12px; }
-    .ex-body > :first-child { margin-top: 5px; } /* 5 px: der Fokusring (2 px Abstand + 2 px Linie) wird sonst oben abgeschnitten */
-    .ex-body > :last-child { margin-bottom: 12px; }
-    .ex-body > * { margin-left: 12px; margin-right: 12px; }
+    .ex-body { display: flex; flex-direction: column; gap: 14px; }
+    .ex-body > :first-child { margin-top: 6px; } /* 6 px: der Fokusring (2 px Abstand + 2 px Linie) wird sonst oben abgeschnitten */
+    .ex-body > :last-child { margin-bottom: 14px; }
+    .ex-body > * { margin-left: 14px; margin-right: 14px; }
 
     .machine { display: flex; flex-direction: column; gap: 6px; }
     .machine-row { display: flex; align-items: stretch; gap: 8px; }
@@ -1304,14 +1308,17 @@
     .machine-note { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 6px; border-radius: 10px; color: var(--ink-2); font-size: 0.8125rem; line-height: 1.35; text-align: left; position: relative; }
     .machine-note::after { content: ""; position: absolute; top: -5px; right: 0; bottom: -5px; left: 0; }
     .machine-note:active { background: var(--surface-2); }
-    .machine-note .icon { width: 16px; height: 16px; color: var(--warn); }
+    .machine-note .icon { width: 15px; height: 15px; color: var(--ink-3); }
     .machine-note span { flex: 1; min-width: 0; overflow-wrap: break-word; overflow-wrap: anywhere; color: var(--ink-2); }
-    .machine-note.is-empty span { color: var(--ink-3); }
-    .machine-note.is-empty .icon { color: var(--ink-3); }
     .machine-last {
-      padding: 0 6px 2px; color: var(--ink-3); font-size: 0.75rem; line-height: 1.3;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      display: flex; align-items: center; gap: 7px; width: 100%; min-height: 32px; padding: 4px 6px; border-radius: 10px;
+      color: var(--ink-3); font-size: 0.78125rem; line-height: 1.3; text-align: left; position: relative;
+      transition: background-color var(--t-fast) ease, color var(--t-fast) ease;
     }
+    .machine-last::after { content: ""; position: absolute; top: -5px; right: 0; bottom: -5px; left: 0; }
+    .machine-last:active { background: var(--surface-2); }
+    .machine-last .icon { flex: none; width: 14px; height: 14px; color: var(--ink-3); }
+    .machine-last span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .machine-last b { color: var(--ink-2); font-weight: 600; }
 
     /* Satz-Tabelle: Marke · Last · Wdh. · Partials · Haken (der Haken ist das größte Ziel) */
@@ -6616,15 +6623,18 @@
                         <span>${unitLabel(unit)}</span>${icon('swap')}
                       </button>` : html`<span class="unit-toggle is-static">${unitLabel(unit)}</span>`}
                   </div>
-                  ${machine ? html`
-                    <button type="button" class="${cls('machine-note', !machine.setupNote && 'is-empty')}" data-act="machine-note">
-                      ${icon('sliders')}<span>${machine.setupNote || 'Einstellung notieren (Sitz, Polster …)'}</span>
+                  ${machine && machine.setupNote ? html`
+                    <button type="button" class="machine-note" data-act="machine-note">
+                      ${icon('sliders')}<span>${machine.setupNote}</span>
                     </button>` : ''}
                   ${(() => {
                     if (!last || !last.sets.length) return '';
                     const prevWork = last.sets.filter((s) => s.type !== 'warmup');
                     const shownSets = prevWork.length ? prevWork : last.sets;
-                    return html`<p class="machine-last num">Zuletzt (${fmtDate(last.date, 'short')}): <b>${shownSets.map(fmtSetShort).join(' · ')}</b></p>`;
+                    return html`
+                      <button type="button" class="machine-last num" data-act="fill-previous" aria-label="Vorwerte vom ${fmtDate(last.date, 'day')} übernehmen">
+                        ${icon('copy')}<span>Letztes Mal · ${fmtDate(last.date, 'short')}: <b>${shownSets.map(fmtSetShort).join(' · ')}</b></span>
+                      </button>`;
                   })()}
                 </div>` : html`
                 <div class="machine"><p class="hint">${machineName(entry.machineId, entry)} · ${unitLabel(unit)}</p></div>`}
@@ -6926,6 +6936,11 @@
       const { entry } = entryCtx(el);
       if (entry) return openEditMachine(entry.machineId, { focusNote: true });
       return undefined;
+    };
+
+    Actions['fill-previous'] = (el) => {
+      const { entry } = entryCtx(el);
+      if (entry) fillPrevious(entry);
     };
 
     function fillPrevious(entry) {
@@ -7534,7 +7549,6 @@
               <span><i class="lg lg--missed"></i>Offen</span>
             </div>
             ${cal.skipped || cal.sick ? html`<p class="hint cal-skipinfo num">${[cal.skipped ? plural(cal.skipped, 'Tag geskippt', 'Tage geskippt') : '', cal.sick ? `${plural(cal.sick, 'Tag', 'Tage')} krank (zählt nicht zur Quote)` : ''].filter(Boolean).join(' · ')}</p>` : ''}
-            <div class="cal-info">${infoNote('cal', 'Tippe auf einen Tag, um ihn zu öffnen oder nachzutragen. Kranktage zählen nicht zur Quote.', 'So funktioniert der Kalender')}</div>
             ${isCurrentMonth ? '' : html`<button type="button" class="text-btn" data-act="cal-today">${icon('undo')}Zum aktuellen Monat</button>`}
           </div>
         </section>`;
@@ -7924,8 +7938,6 @@
           <div class="card-body">
             <div class="chart" id="prog-chart" data-morph-skip></div>
             ${legend}
-            ${metric === 'e1rm' ? html`<div class="chart-info">${infoNote('e1rm', 'Das geschätzte 1RM wird aus Last und Wiederholungen berechnet (Partials zählen halb). Es ist ein Vergleichswert, kein getestetes Maximum.', 'Wie wird das berechnet?')}</div>` : ''}
-            ${metric === 'volume' ? html`<div class="chart-info">${infoNote('volume', 'Volumen = Last × Wiederholungen aller Arbeitssätze einer Einheit, inklusive Drop-Stufen.', 'Wie wird das berechnet?')}</div>` : ''}
           </div>
         </section>
 
@@ -8479,7 +8491,6 @@
     function planMarkup() {
       const todaySplit = splitForDate(todayIso());
       return html`
-        <div style="padding:0 4px">${infoNote('plan-weekday', html`Steht ein Wochentag im Namen (z. B. „Montag – Push“ oder „Sa &amp; So – Pause“), wird der Tag an diesem Wochentag automatisch vorgeschlagen.`, 'Automatische Tageswahl')}</div>
         <div class="plan-days">${S.splits.map((sp) => planDay(sp, todaySplit))}</div>
         <button type="button" class="btn btn--tonal btn--lg btn--block" data-act="plan-add-day">${icon('plus')}Trainingstag hinzufügen</button>`;
     }
@@ -8524,7 +8535,7 @@
                 ? html`<span class="${cls('wd-badge', sp.isRest && 'is-rest', wdToday && 'is-today', wds.length > 1 && 'is-two')}">${wds.map((w) => html`<i>${WEEKDAYS_SHORT[w - 1]}</i>`)}</span>`
                 : html`<span class="${cls('row-icon', !sp.isRest && 'row-icon--accent')}">${icon(sp.isRest ? 'moon' : 'dumbbell')}</span>`}
               <span class="row-text">
-                <span class="row-title">${shortName}${isToday ? html` <span class="badge badge--accent" style="vertical-align:2px">Heute</span>` : ''}</span>
+                <span class="row-title">${shortName}${isToday && !(useBadge && wdToday) ? html` <span class="badge badge--accent" style="vertical-align:2px">Heute</span>` : ''}</span>
                 <span class="row-sub num">${sub}</span>
               </span>
               ${icon('chevron-down', 'log-chevron')}
@@ -8533,8 +8544,7 @@
           </header>
           <div class="plan-body-wrap" ${open ? '' : raw('inert')}>
             <div class="plan-body">
-              ${sp.isRest && sp.items.length ? html`<p class="hint">Dieser Tag ist als Pausentag markiert – die Übungen werden im Training nicht geladen.</p>` : ''}
-              ${sp.isRest && !sp.items.length ? html`<p class="hint">An Pausentagen sind keine Übungen geplant. Wenn du eine Übung hinzufügst, wird daraus ein Trainingstag.</p>` : ''}
+              ${sp.isRest && sp.items.length ? html`<p class="hint">Als Pausentag markiert – Übungen werden im Training nicht geladen.</p>` : ''}
               ${sp.items.length ? html`
                 <ol class="plan-items" data-sortable="${sp.id}">
                   ${sp.items.map((it, k) => {
@@ -8972,21 +8982,21 @@
         installRow = html`
           <div class="row">
             <span class="row-icon row-icon--accent">${icon('phone')}</span>
-            <span class="row-text"><span class="row-title">Als App installiert</span><span class="row-sub">Startet vom Home-Bildschirm, auch ohne Internet</span></span>
+            <span class="row-text"><span class="row-title">Als App installiert</span><span class="row-sub">Offline auf dem Home-Bildschirm</span></span>
             <span class="row-end" style="color:var(--accent)">${icon('check')}</span>
           </div>`;
       } else if (App.installPrompt) {
         installRow = html`
           <button type="button" class="row" data-act="install-app">
             <span class="row-icon row-icon--accent">${icon('phone')}</span>
-            <span class="row-text"><span class="row-title">App installieren</span><span class="row-sub">Auf den Home-Bildschirm legen – startet wie eine normale App</span></span>
+            <span class="row-text"><span class="row-title">App installieren</span><span class="row-sub">Auf den Home-Bildschirm legen</span></span>
             <span class="row-end">${icon('chevron-right')}</span>
           </button>`;
       } else {
         installRow = html`
           <button type="button" class="row" data-act="install-help">
             <span class="row-icon">${icon('phone')}</span>
-            <span class="row-text"><span class="row-title">Zum Home-Bildschirm hinzufügen</span><span class="row-sub">So installierst du IRONLOG als App</span></span>
+            <span class="row-text"><span class="row-title">Zum Home-Bildschirm hinzufügen</span><span class="row-sub">Als App installieren</span></span>
             <span class="row-end">${icon('chevron-right')}</span>
           </button>`;
       }
@@ -9018,18 +9028,18 @@
             </button>
             <label class="row file-row">
               <span class="row-icon">${icon('upload')}</span>
-              <span class="row-text"><span class="row-title">Backup aus Datei laden</span><span class="row-sub">Gesicherte .json-Datei auswählen</span></span>
+              <span class="row-text"><span class="row-title">Backup aus Datei laden</span><span class="row-sub">.json-Datei wiederherstellen</span></span>
               <span class="row-end">${icon('chevron-right')}</span>
               <input type="file" ${App.isIos ? '' : raw('accept=".json,.txt,application/json,text/plain"')} data-change="backup-file" aria-label="Backup-Datei auswählen">
             </label>
             <button type="button" class="row" data-act="nutri-import">
               <span class="row-icon">${icon('apple')}</span>
-              <span class="row-text"><span class="row-title">Ernährung & Körper hinzufügen</span><span class="row-sub">JSON, IRONLOG-Backup oder Samsung-Health-CSV · vorhandene Daten bleiben</span></span>
+              <span class="row-text"><span class="row-title">Ernährung & Körper hinzufügen</span><span class="row-sub">JSON oder Samsung-Health-CSV</span></span>
               <span class="row-end">${icon('chevron-right')}</span>
             </button>
             <button type="button" class="row" data-act="backup-paste">
               <span class="row-icon">${icon('clipboard')}</span>
-              <span class="row-text"><span class="row-title">Backup als Text einfügen</span><span class="row-sub">Kopierten Backup-Text wiederherstellen</span></span>
+              <span class="row-text"><span class="row-title">Backup als Text einfügen</span><span class="row-sub">Kopierten Text wiederherstellen</span></span>
               <span class="row-end">${icon('chevron-right')}</span>
             </button>
             ${S.preUpdate ? html`
@@ -9056,7 +9066,7 @@
             ${App.updateReady ? html`
               <button type="button" class="row" data-act="app-reload">
                 <span class="row-icon row-icon--accent">${icon('refresh')}</span>
-                <span class="row-text"><span class="row-title">Neue Version verfügbar</span><span class="row-sub">Tippen, um die App neu zu laden</span></span>
+                <span class="row-text"><span class="row-title">Neue Version verfügbar</span><span class="row-sub">Zum Aktualisieren tippen</span></span>
                 <span class="row-end">${icon('chevron-right')}</span>
               </button>` : ''}
             ${installRow}
@@ -9074,21 +9084,21 @@
               <span class="row-icon">${icon('flask')}</span>
               <span class="row-text">
                 <span class="row-title">${demo ? 'Demo-Verlauf entfernen' : 'Demo-Verlauf laden'}</span>
-                <span class="row-sub">${demo ? 'Löscht nur die Beispiel-Einheiten' : 'Beispiel-Einheiten zum Ausprobieren der Statistik'}</span>
+                <span class="row-sub">${demo ? 'Nur Beispiel-Einheiten entfernen' : 'Beispiel-Einheiten laden'}</span>
               </span>
               <span class="row-end">${icon('chevron-right')}</span>
             </button>
             <button type="button" class="row is-danger" data-act="clear-sessions" ${S.sessions.length ? '' : raw('disabled')}>
               <span class="row-icon row-icon--danger">${icon('trash')}</span>
-              <span class="row-text"><span class="row-title">Alle Einheiten löschen</span><span class="row-sub">Plan, Übungen und Geräte bleiben erhalten</span></span>
+              <span class="row-text"><span class="row-title">Alle Einheiten löschen</span><span class="row-sub">Plan, Übungen und Geräte bleiben</span></span>
             </button>
             <button type="button" class="row is-danger" data-act="nutri-clear" ${Nutri.log.length || Nutri.foods.length || Nutri.goals.length || Nutri.weights.length ? '' : raw('disabled')}>
               <span class="row-icon row-icon--danger">${icon('apple')}</span>
-              <span class="row-text"><span class="row-title">Ernährungsdaten löschen</span><span class="row-sub">Einträge, Lebensmittel, Ziele, Gewicht und Körperprofil – Training bleibt erhalten</span></span>
+              <span class="row-text"><span class="row-title">Ernährungsdaten löschen</span><span class="row-sub">Einträge, Ziele & Körper · Training bleibt</span></span>
             </button>
             <button type="button" class="row is-danger" data-act="factory-reset">
               <span class="row-icon row-icon--danger">${icon('undo')}</span>
-              <span class="row-text"><span class="row-title">Auf Werkseinstellungen zurücksetzen</span><span class="row-sub">Löscht alles und stellt den Start-Plan wieder her</span></span>
+              <span class="row-text"><span class="row-title">Auf Werkseinstellungen zurücksetzen</span><span class="row-sub">Alles löschen und Start-Plan laden</span></span>
             </button>
           </div>
         </section>
@@ -13315,7 +13325,6 @@
               <span class="nbalance-label">Kalorienbilanz zum Ziel<small>${plural(balance.days, 'erfasster Tag', 'erfasste Tage')} mit Ziel</small></span>
               <b class="num">${balance.sum > 0.5 ? '+' : balance.sum < -0.5 ? '−' : '±'}${fmtNum(Math.abs(Math.round(balance.sum)), 0)} kcal</b>
             </div>` : ''}
-          ${days.length > tracked.length && tracked.length ? html`<p class="hint" style="margin-top:12px">Tage ohne Einträge zählen nicht mit.</p>` : ''}
         </section>
 
         ${nutriChartMarkup(days)}
@@ -14408,7 +14417,6 @@
           <p class="hint num">${cur
             ? `Gültig seit ${cur.from === today ? 'heute' : fmtDate(cur.from, 'numeric')}`
             : (Nutri.goals.length ? 'Gilt ab dem ersten festgelegten Tag.' : 'Noch keine Ziele festgelegt.')}</p>
-          ${infoNote('goals', 'Änderungen gelten ab heute – frühere Tage behalten ihr damaliges Ziel. Jeder Tag wird mit dem Ziel verglichen, das an diesem Tag galt.', 'Wie gelten Ziele?')}
         </div>
 
         ${hist.length ? html`
