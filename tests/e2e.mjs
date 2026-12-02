@@ -35,7 +35,18 @@ const browser = await chromium.launch({
 });
 
 const results = [];
+/** Heute kann laut Standardplan ein Pausentag sein (Mi, Sa, So) – dann für den Test einen Trainingstag wählen. */
+async function trainingDay(p) {
+  await p.waitForTimeout(200);
+  if (await p.locator('.set-row input[data-field="weight"]').count()) return;
+  await p.locator('#view-workout [data-act="pick-split"]', { hasText: 'Push' }).first().click();
+  await p.waitForTimeout(400);
+  if (!(await p.locator('.set-row input[data-field="weight"]').count())) { await p.locator('#view-workout [data-act="toggle-entry"]').first().click(); await p.waitForTimeout(350); }
+}
+
 async function check(name, fn, ctxOptions = {}) {
+  // Einzelne Tests gezielt starten: E2E_ONLY="Gewichtsziele" npm run test:e2e
+  if (process.env.E2E_ONLY && !name.includes(process.env.E2E_ONLY)) return;
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'de-DE', timezoneId: 'Europe/Berlin', serviceWorkers: 'block', ...ctxOptions });
   if (ctxOptions.initScript) await ctx.addInitScript(ctxOptions.initScript);
   // Open Food Facts nie wirklich anfragen
@@ -49,6 +60,7 @@ async function check(name, fn, ctxOptions = {}) {
     results.push([true, name]);
   } catch (err) {
     results.push([false, name, err.message.split('\n')[0]]);
+    if (process.env.E2E_ONLY) console.error(err.stack);
     try { await page.screenshot({ path: join(tmpdir(), `ironlog-e2e-fehler-${results.length}.png`) }); } catch (_) { /* egal */ }
   } finally {
     await ctx.close();
@@ -122,6 +134,7 @@ await check('Gespeicherte Einheit bearbeiten: erste Eingabe zerstört die Karten
   await open(p);
   await closeChangelog(p);
   await p.click('.tab[data-tab="workout"]');
+  await trainingDay(p);
   await p.locator('.set-row input[data-field="weight"]').first().fill('40');
   await p.locator('.set-row input[data-field="reps"]').first().fill('10');
   await p.waitForTimeout(300);
@@ -408,6 +421,204 @@ await check('Offenes Sheet: Kopfleiste bleibt oben, Hintergrund scrollt nicht mi
   assert.equal(await p.evaluate(() => window.scrollY), y0, 'Hintergrund scrollt hinter dem Sheet nicht');
 });
 
+await check('Kleines iPhone (375 × 667): nichts abgeschnitten, Tippflächen ≥ 44 pt, Hauptknopf im Sheet immer sichtbar', async (p) => {
+  await open(p);
+  await putMeta(p, [['seenChangelogV2', true], ['nutriFoods', [{ id: 'f1', name: 'Skyr', per100: { kcal: 60, protein: 11 } }]], ['bodyWeights', [{ id: 'w1', date: '2026-11-20', kg: 98.9 }]]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  const cut = (sel) => p.evaluate((s) => [...document.querySelectorAll(s)].filter((el) => el.getClientRects().length && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent.trim()), sel);
+  /** Echte Tippfläche (inkl. vergrößernder ::after-Flächen): Wie weit reicht der Treffer um die Mitte? */
+  const hitSize = (sel) => p.evaluate((s) => { const el = [...document.querySelectorAll(s)].find((x) => x.getClientRects().length); if (!el) throw new Error(`nicht gefunden: ${s}`); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
+    const hit = (x, y) => { const t = document.elementFromPoint(x, y); return Boolean(t && (t === el || el.contains(t))); };
+    const ext = (dx, dy) => { let i = 0; while (i < 24 && hit(cx + dx * (i + 1), cy + dy * (i + 1))) i++; return i; };
+    return [ext(-1, 0) + ext(1, 0) + 1, ext(0, -1) + ext(0, 1) + 1]; }, sel);
+  const atLeast44 = async (sel, what) => { const [w, h] = await hitSize(sel); assert.ok(w >= 44 && h >= 44, `${what}: Tippfläche ${w} × ${h}`); };
+
+  // Statistik: vier Bereiche passen ohne „…“, Schalter und Kalendertage sind groß genug
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
+  assert.equal(await p.locator('.seg-btn[data-act="stats-tab"]').count(), 4);
+  assert.deepEqual(await cut('.seg-btn[data-act="stats-tab"]'), [], 'Bereichs-Schalter ohne abgeschnittene Beschriftung');
+  await atLeast44('.seg-btn[data-act="stats-tab"]', 'Bereichs-Schalter');
+  await atLeast44('#view-stats .cal-day', 'Kalendertag');
+
+  // Ernährung › Eintragen: alle vier Werkzeuge lesbar
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(200);
+  await p.locator('[data-act="nutri-add"]').first().click(); await p.waitForTimeout(350);
+  assert.ok(await top(p).locator('.pick-tool span').count() >= 3, 'Werkzeugleiste vorhanden');
+  assert.deepEqual(await cut('#sheet-root .layer.is-open .pick-tool span'), [], 'Werkzeugleiste ohne „…“');
+  // Menge: Chips groß genug, „Eintragen“ sichtbar
+  await top(p).locator('[data-n="pick"]', { hasText: 'Skyr' }).first().click(); await p.waitForTimeout(400);
+  await atLeast44('#sheet-root .layer.is-open [data-n="grams-chip"]', 'Mengen-Chip');
+  const visible = () => p.evaluate(() => { const L = [...document.querySelectorAll('#sheet-root .layer.is-open')].pop(); const b = L.querySelector('form > button[type="submit"]'); const r = b.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { bottom: Math.round(r.bottom), ih: innerHeight, onTop: t === b || b.contains(t) }; });
+  let v = await visible();
+  assert.ok(v.bottom <= v.ih && v.onTop, `„Eintragen“ sichtbar und antippbar (${v.bottom} von ${v.ih})`);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+
+  // Check-in mit allen Maßen ist länger als der Bildschirm – der Knopf haftet unten, die Fehlermeldung steht direkt darüber
+  await p.click('.tab[data-tab="stats"]'); await p.click('[data-act="stats-tab"][data-v="body"]'); await p.waitForTimeout(250);
+  await p.locator('[data-act="body-checkin"]').first().click(); await p.waitForTimeout(350);
+  await top(p).locator('[data-n="measures"]').click(); await p.waitForTimeout(300);
+  const scroll = await p.evaluate(() => { const b = [...document.querySelectorAll('#sheet-root .layer.is-open')].pop().querySelector('.panel-body'); return b.scrollHeight - b.clientHeight; });
+  assert.ok(scroll > 100, `Formular ist länger als der Bildschirm (${scroll})`);
+  v = await visible();
+  assert.ok(v.bottom <= v.ih && v.onTop, `„Check-in speichern“ ohne Scrollen sichtbar (${v.bottom} von ${v.ih})`);
+  await top(p).locator('form > button[type="submit"]').click(); await p.waitForTimeout(250);
+  const err = await p.evaluate(() => { const L = [...document.querySelectorAll('#sheet-root .layer.is-open')].pop(); const e = L.querySelector('.form-error'); const b = L.querySelector('form > button[type="submit"]'); const r = e.getBoundingClientRect(); return { hidden: e.hidden, top: r.top, bottom: r.bottom, btnTop: b.getBoundingClientRect().top, bodyTop: L.querySelector('.panel-body').getBoundingClientRect().top }; });
+  assert.equal(err.hidden, false);
+  assert.ok(err.top >= err.bodyTop && err.bottom <= err.btnTop + 1, `Fehlermeldung sichtbar über dem Knopf (${Math.round(err.top)}–${Math.round(err.bottom)}, Knopf ab ${Math.round(err.btnTop)})`);
+  // am Ende der Liste liegt der Knopf an seinem normalen Platz und verdeckt nichts
+  await p.evaluate(() => { const b = [...document.querySelectorAll('#sheet-root .layer.is-open')].pop().querySelector('.panel-body'); b.scrollTop = b.scrollHeight; }); await p.waitForTimeout(150);
+  const last = await p.evaluate(() => { const L = [...document.querySelectorAll('#sheet-root .layer.is-open')].pop(); const inputs = [...L.querySelectorAll('input')].filter((i) => i.getClientRects().length); const r = inputs[inputs.length - 1].getBoundingClientRect(); return { inputBottom: r.bottom, btnTop: L.querySelector('form > button[type="submit"]').getBoundingClientRect().top }; });
+  assert.ok(last.inputBottom <= last.btnTop, 'letztes Feld liegt über dem Knopf');
+}, { viewport: { width: 375, height: 667 }, hasTouch: true });
+
+await check('Gewichtsziele: Ziel und Zwischenziel anlegen, Prognose in Kachel und Ansicht, bleibt nach Neuladen und Backup', async (p) => {
+  await open(p);
+  // 21 Check-ins über 40 Tage, gleichmäßig −0,07 kg/Tag (≈ −0,5 kg/Woche), Datum relativ zu heute
+  const weights = await p.evaluate(() => {
+    const iso = (d) => { const t = new Date(Date.now() - d * 864e5); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+    const out = [];
+    for (let d = 40; d >= 0; d -= 2) out.push({ id: `w${d}`, date: iso(d), kg: Math.round((92.4 - (40 - d) * 0.07) * 10) / 10 });
+    return out;
+  });
+  await putMeta(p, [['seenChangelogV2', true], ['bodyWeights', weights]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  const toBody = async () => { await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(200); await p.locator('[data-act="stats-tab"][data-v="body"]').click(); await p.waitForTimeout(300); };
+  const fillKg = async (kg) => { await top(p).locator('input[name="kg"]').fill(kg); await top(p).locator('button[type=submit]').click(); await p.waitForTimeout(350); };
+  await toBody();
+  const tile = p.locator('[data-act="weight-goals"]');
+  assert.match(await tile.innerText(), /Ziel festlegen/);
+
+  // Zielgewicht festlegen
+  await tile.click(); await p.waitForTimeout(350);
+  await top(p).locator('[data-n="target"]').click(); await p.waitForTimeout(350);
+  assert.equal(await top(p).locator('input[name="kg"]').getAttribute('inputmode'), 'decimal');
+  await fillKg('82');
+  let sheet = await top(p).innerText();
+  assert.match(sheet, /Start[\s\S]*89,6 kg[\s\S]*Ziel[\s\S]*82 kg/, 'Start = aktuelles Gewicht');
+  assert.match(sheet, /Trend: −0,49 kg\/Woche/);
+  assert.match(sheet, /Zielgewicht\s+82 kg\s+noch 7,6 kg\s+ca\. \d+–\d+ Wochen/, 'Prognose als Spanne');
+  assert.match(sheet, /(Anfang|Mitte|Ende) \S+ 20\d\d/, 'voraussichtliches Datum');
+
+  // Zwischenziel: außerhalb wird abgelehnt, gültiges erscheint als nächstes Ziel
+  await top(p).locator('[data-n="add"]').click(); await p.waitForTimeout(350);
+  await fillKg('95');
+  assert.match(await top(p).locator('.form-error').innerText(), /zwischen Start \(89,6 kg\) und Ziel \(82 kg\)/);
+  await fillKg('88');
+  sheet = await top(p).innerText();
+  assert.match(sheet, /Nächstes Zwischenziel\s+88 kg\s+noch 1,6 kg\s+ca\. \d+(–\d+)? Wochen/);
+  assert.equal(await top(p).locator('.wg-row').count(), 2);
+  assert.equal(await top(p).locator('.wg-tick').count(), 1, 'Marke im Fortschrittsbalken');
+  // Quelle unter dem Info-Symbol
+  await top(p).locator('[data-n="info"]').click(); await p.waitForTimeout(200);
+  assert.match(await top(p).locator('.wg-info').innerText(), /Hall KD et al\.[\s\S]*Lancet 2011[\s\S]*Hacker’s Diet/);
+  await top(p).locator('[data-act="layer-close"]').first().click(); await p.waitForTimeout(300);
+
+  // Kachel: nächstes Zwischenziel, Restabstand, ungefähre Restzeit
+  let txt = (await tile.innerText()).replace(/\s+/g, ' ');
+  assert.match(txt, /88 kg noch 1,6 kg ca\. \d+(–\d+)? Wochen/);
+  // passt auch auf ein schmales iPhone
+  assert.equal(await p.evaluate(() => { const t = document.querySelector('[data-act="weight-goals"]'); return [...t.querySelectorAll('.tgoal > span')].every((s) => s.getBoundingClientRect().right <= t.getBoundingClientRect().right + 1); }), true, 'Kachel-Text ragt nicht hinaus');
+
+  // bleibt nach Neuladen; ein neuer Check-in unter 88 kg hakt das Zwischenziel mit Datum ab
+  const today = await p.evaluate(() => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; });
+  await putMeta(p, [['bodyWeights', [...weights.filter((w) => w.date !== today), { id: 'now', date: today, kg: 87.8 }]]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await toBody();
+  txt = (await tile.innerText()).replace(/\s+/g, ' ');
+  assert.match(txt, /82 kg noch 5,8 kg/, 'nächstes Ziel ist jetzt das Zielgewicht');
+  await tile.click(); await p.waitForTimeout(350);
+  assert.match(await top(p).locator('.wg-row.is-done').innerText(), /88 kg\s+erreicht am \d\d\.\d\d\.20\d\d/);
+
+  // Zwischenziel bearbeiten und löschen
+  await top(p).locator('.wg-row[data-n="ms"]').click(); await p.waitForTimeout(350);
+  await fillKg('86');
+  assert.match(await top(p).locator('.wg-row[data-n="ms"]').innerText(), /86 kg\s+noch 1,8 kg/);
+  await top(p).locator('.wg-row[data-n="ms"]').click(); await p.waitForTimeout(350);
+  await top(p).locator('[data-form-extra="delete"]').click(); await p.waitForTimeout(350);
+  assert.equal(await top(p).locator('.wg-row[data-n="ms"]').count(), 0);
+  await top(p).locator('[data-act="layer-close"]').first().click(); await p.waitForTimeout(300);
+
+  // Backup wiederherstellen: Ziele kommen mit
+  const backup = JSON.stringify({ app: 'IRONLOG_GYM_TRACKER', version: 10, exportedAt: new Date().toISOString(), data: {
+    exercises: [{ id: 'e1', name: 'Bankdrücken', muscle: 'Brust' }], machines: [{ id: 'm1', exerciseId: 'e1', name: 'Bank', unit: 'kg' }],
+    splits: [{ id: 'sp1', order: 1, name: 'Push', items: [] }], sessions: [], drafts: {}, volumeTargets: {},
+    nutrition: { foods: [], entries: [], goals: [], weights, weightGoals: { target: { kg: 80, setAt: weights[0].date, startKg: 92.4, startDate: weights[0].date }, milestones: [{ id: 'a', kg: 90 }, { id: 'b', kg: 85 }] } } } });
+  await p.click('.tab[data-tab="data"]'); await p.waitForTimeout(200);
+  await p.click('[data-act="backup-paste"]'); await p.waitForTimeout(300);
+  await top(p).locator('textarea').fill(backup);
+  await top(p).locator('button[type=submit]').click(); await p.waitForTimeout(600);
+  await top(p).locator('[data-choice="replace"]').click(); await p.waitForTimeout(400);     // alles ersetzen (nicht nur Ernährung hinzufügen)
+  await top(p).locator('[data-confirm="yes"]').click(); await p.waitForTimeout(900);
+  await toBody();
+  txt = (await p.locator('[data-act="weight-goals"]').innerText()).replace(/\s+/g, ' ');
+  assert.match(txt, /85 kg noch 4,6 kg/, 'Ziele aus dem Backup: 90 kg ist erreicht, 85 kg das nächste');
+  assert.deepEqual(await p.evaluate(() => new Promise((res) => { const rq = indexedDB.open('GymProgressDB', 1); rq.onsuccess = () => { const g = rq.result.transaction(['meta']).objectStore('meta').get('weightGoals'); g.onsuccess = () => res(g.result.value.milestones.map((m) => m.kg)); }; })), [90, 85]);
+}, { viewport: { width: 375, height: 667 }, hasTouch: true });
+
+await check('Farbschema: Auswahl unter Daten stellt die App um, bleibt nach Neuladen, Kontraste stimmen in jedem Schema', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await p.click('.tab[data-tab="data"]'); await p.waitForTimeout(250);
+  const opts = p.locator('.theme-opt');
+  assert.equal(await opts.count(), 9);
+  assert.equal(await p.locator('.theme-opt[aria-checked="true"]').getAttribute('data-id'), 'graphit', 'Standard ist Graphit');
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'Auswahl passt in die Breite');
+
+  /** Gemessene Farben der laufenden App: Text/Grund, Knopf, Sekundärtext auf Karte. */
+  const measure = () => p.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement);
+    const hex = (name) => cs.getPropertyValue(name).trim();
+    const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    const ratio = (a, b) => { const x = lum(hex(a)); const y = lum(hex(b)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    return {
+      theme: document.documentElement.getAttribute('data-theme'), kind: document.documentElement.getAttribute('data-kind'),
+      bodyBg: getComputedStyle(document.body).backgroundColor, bg: hex('--bg'), accent: hex('--accent'),
+      metaColor: document.querySelector('meta[name="theme-color"]').content, metaScheme: document.querySelector('meta[name="color-scheme"]').content,
+      text: ratio('--ink', '--bg'), card2: ratio('--ink-2', '--surface-2'), muted: ratio('--ink-3', '--surface'), accentText: ratio('--accent', '--surface'),
+      button: ratio('--on-accent', '--accent'), danger: ratio('--danger', '--surface'), warn: ratio('--warn', '--surface')
+    };
+  });
+  const accents = new Set();
+  for (const [id, kind] of [['ozean', 'dark'], ['violett', 'dark'], ['limette', 'dark'], ['rot', 'dark'], ['gelb', 'dark'], ['orange', 'dark'], ['papier', 'light'], ['sand', 'light'], ['graphit', 'dark']]) {
+    await p.locator(`.theme-opt[data-id="${id}"]`).click(); await p.waitForTimeout(250);
+    const m = await measure();
+    assert.equal(m.theme, id === 'graphit' ? null : id, `${id}: Attribut am <html>`);
+    assert.equal(m.kind, kind === 'light' ? 'light' : null, `${id}: hell/dunkel`);
+    assert.equal(m.metaColor, m.bg, `${id}: Farbe der Browserleiste = Grundfarbe`);
+    assert.equal(m.metaScheme, kind, `${id}: native Bedienelemente ${kind}`);
+    assert.equal(await p.locator('.theme-opt[aria-checked="true"]').getAttribute('data-id'), id);
+    assert.equal(await p.evaluate(() => localStorage.getItem('ironlog_theme')), id);
+    for (const [what, min] of [['text', 7], ['card2', 4.5], ['muted', 4.5], ['accentText', 4.5], ['button', 4.5], ['danger', 4.5], ['warn', 4.5]]) {
+      assert.ok(m[what] >= min, `${id}: Kontrast ${what} ${m[what].toFixed(2)} ≥ ${min}`);
+    }
+    accents.add(m.accent);
+    const sem = await p.evaluate(() => { const cs = getComputedStyle(document.documentElement); return ['--accent', '--warn', '--danger'].map((n) => cs.getPropertyValue(n).trim()); });
+    assert.equal(new Set(sem).size, 3, `${id}: Akzent, Warnung und Fehler haben verschiedene Farben`);
+  }
+  assert.equal(accents.size, 9, 'jedes Schema hat eine eigene Akzentfarbe');
+
+  // Helles Schema: bleibt nach dem Neuladen – und zwar schon, bevor die App startet (kein dunkles Aufblitzen)
+  await p.locator('.theme-opt[data-id="papier"]').click(); await p.waitForTimeout(200);
+  await p.goto(BASE, { waitUntil: 'commit' });
+  await p.waitForFunction(() => document.body !== null);
+  assert.equal(await p.evaluate(() => document.documentElement.getAttribute('data-theme')), 'papier', 'Schema steht vor dem App-Start');
+  await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  let m = await measure();
+  assert.equal(m.theme, 'papier');
+  assert.equal(m.bodyBg, 'rgb(255, 255, 255)');
+  assert.equal(m.metaColor, '#ffffff');
+  // die App selbst ist umgestellt: Karten hell, Schrift dunkel
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
+  const card = await p.evaluate(() => { const c = document.querySelector('#view-stats .card'); const s = getComputedStyle(c); return [s.backgroundColor, s.color]; });
+  assert.deepEqual(card, ['rgb(244, 245, 247)', 'rgb(20, 23, 28)']);
+  // unbekannter gespeicherter Wert → Standard
+  await p.evaluate(() => localStorage.setItem('ironlog_theme', 'gibtsnicht'));
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  m = await measure();
+  assert.equal(m.theme, null);
+  assert.equal(m.bodyBg, 'rgb(0, 0, 0)');
+}, { viewport: { width: 375, height: 667 }, hasTouch: true });
+
 /** EAN-13 als schwarz-weißes Bild (Daten-URL) – für den Scanner-Test mit Datei-Kamera. */
 function ean13Modules(code) {
   const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
@@ -467,6 +678,7 @@ function ean13Modules(code) {
     results.push([true, name]);
   } catch (err) {
     results.push([false, name, err.message.split('\n')[0]]);
+    if (process.env.E2E_ONLY) console.error(err.stack);
   } finally {
     if (cam) await cam.close();
   }

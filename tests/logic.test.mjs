@@ -986,6 +986,287 @@ describe('Unabhängige Prüfung 3.2 – behobene Funde', () => {
   });
 });
 
+describe('Gewichtsziele und Prognose (3.4)', () => {
+  /** n Check-ins im Abstand step (Tage), der letzte am Tag `end`; Gewicht linear mit perDay kg/Tag plus Rauschen. */
+  const series = (n, step, kg0, perDay, { end = TODAY, noise = () => 0 } = {}) => app.normWeightList(Array.from({ length: n }, (_, i) => ({
+    id: `w${i}`, date: app.addDays(end, -(n - 1 - i) * step), kg: Math.round((kg0 + perDay * i * step + noise(i)) * 100) / 100
+  })));
+  const NOISE = [0.6, -0.4, 0.3, -0.7, 0.5, -0.2, 0.8, -0.5, 0.1, -0.6, 0.4, 0.2, -0.3, 0.7];
+  const noise = (i) => NOISE[i % NOISE.length];
+
+  describe('Ziele', () => {
+    test('normWeightGoals: Unsinn fällt weg, Gewichte auf 0,1 kg, doppelte Zwischenziele nur einmal', () => {
+      same(app.normWeightGoals(null), { target: null, milestones: [] });
+      same(app.normWeightGoals({ target: { kg: 'abc' }, milestones: 'x' }), { target: null, milestones: [] });
+      const g = app.normWeightGoals({ target: { kg: '84,96', setAt: '2026-11-01', startKg: 92.44, startDate: '2026-11-01' },
+        milestones: [{ id: 'a', kg: 90 }, { id: 'b', kg: 90.04 }, { id: 'a', kg: 88 }, { kg: 5 }, null, { id: 'c', kg: '86,5' }] });
+      same(g.target, { kg: 85, setAt: '2026-11-01', startKg: 92.4, startDate: '2026-11-01' });
+      same(g.milestones.map((m) => m.kg), [90, 88, 86.5]);
+      assert.equal(new Set(g.milestones.map((m) => m.id)).size, 3, 'IDs eindeutig');
+    });
+    test('Richtung ergibt sich aus aktuellem Gewicht und Ziel', () => {
+      const w = series(3, 1, 90, 0);
+      const loss = app.withWeightTarget(null, 85, w, TODAY);
+      same(loss.target, { kg: 85, setAt: TODAY, startKg: 90, startDate: TODAY });
+      assert.equal(app.weightGoalStatus(loss, w, TODAY).dir, -1);
+      const gain = app.withWeightTarget(null, 95, w, TODAY);
+      assert.equal(app.weightGoalStatus(gain, w, TODAY).dir, 1);
+    });
+    test('Ziel ändern: Start bleibt bei gleicher Richtung, beginnt neu bei Richtungswechsel oder nach Erreichen', () => {
+      const start = '2026-11-01';
+      const w = series(10, 3, 92, -0.1);                                  // 92,0 → 89,3
+      const g0 = { target: { kg: 85, setAt: start, startKg: 92, startDate: start }, milestones: [{ id: 'a', kg: 90 }] };
+      const same1 = app.withWeightTarget(g0, 84, w, TODAY);
+      same(same1.target, { kg: 84, setAt: start, startKg: 92, startDate: start });
+      same(same1.milestones, [{ id: 'a', kg: 90 }]);
+      const flip = app.withWeightTarget(g0, 95, w, TODAY);                // jetzt Zunahme → Zählung ab heute
+      same(flip.target, { kg: 95, setAt: TODAY, startKg: 89.3, startDate: TODAY });
+      const done = { target: { kg: 90, setAt: start, startKg: 92, startDate: start }, milestones: [] };   // 90 ist schon erreicht
+      assert.equal(app.weightGoalStatus(done, w, TODAY).reached, true);
+      same(app.withWeightTarget(done, 86, w, TODAY).target, { kg: 86, setAt: TODAY, startKg: 89.3, startDate: TODAY });
+      same(app.withWeightTarget(g0, null, w, TODAY), { target: null, milestones: [] });
+    });
+    test('Etappen in Reihenfolge des Wegs, erreichte mit Datum, nächste offene, Fortschritt', () => {
+      const start = app.addDays(TODAY, -27);
+      const w = series(10, 3, 92, -0.1);                                  // Tag 0: 92,0 … Tag 27: 89,3
+      const g = { target: { kg: 85, setAt: start, startKg: 92, startDate: start }, milestones: [{ id: 'c', kg: 87 }, { id: 'a', kg: 91 }, { id: 'b', kg: 89.5 }] };
+      const s = app.weightGoalStatus(g, w, TODAY);
+      same(s.steps.map((x) => [x.kind, x.kg]), [['milestone', 91], ['milestone', 89.5], ['milestone', 87], ['target', 85]]);
+      assert.equal(s.steps[0].reachedAt, app.addDays(start, 12), '91,0 kg: erster Check-in mit ≤ 91 (90,8 am 12. Tag)');
+      assert.equal(s.steps[1].reachedAt, TODAY, '89,5 kg heute erreicht (89,3)');
+      assert.equal(s.steps[2].reachedAt, null);
+      assert.equal(s.next.kg, 87);
+      near(s.next.restKg, 2.3, 1e-9);
+      assert.equal(s.reached, false);
+      near(s.progress, 2.7 / 7, 1e-9);
+      near(s.doneKg, 2.7, 1e-9);
+      assert.equal(s.currentKg, 89.3);
+    });
+    test('Check-ins vor dem Start zählen nicht als erreicht', () => {
+      const w = app.normWeightList([{ id: 'x', date: '2026-10-01', kg: 84 }, { id: 'y', date: '2026-11-20', kg: 90 }, { id: 'z', date: TODAY, kg: 89 }]);
+      const g = { target: { kg: 85, setAt: '2026-11-20', startKg: 90, startDate: '2026-11-20' }, milestones: [{ id: 'a', kg: 88 }] };
+      const s = app.weightGoalStatus(g, w, TODAY);
+      assert.equal(s.reached, false);
+      assert.equal(s.steps[0].reachedAt, null);
+    });
+    test('Zunahme: Zwischenziele aufsteigend, Ziel erreicht mit Datum', () => {
+      const start = app.addDays(TODAY, -27);
+      const w = series(10, 3, 70, 0.1);                                   // 70,0 → 72,7
+      const g = { target: { kg: 72.5, setAt: start, startKg: 70, startDate: start }, milestones: [{ id: 'b', kg: 72 }, { id: 'a', kg: 71 }] };
+      const s = app.weightGoalStatus(g, w, TODAY);
+      assert.equal(s.dir, 1);
+      same(s.steps.map((x) => x.kg), [71, 72, 72.5]);
+      assert.ok(s.steps.every((x) => x.reachedAt), 'alle erreicht');
+      assert.equal(s.reached, true);
+      assert.equal(s.reachedAt, TODAY);                                   // 72,7 am letzten Tag (72,4 drei Tage vorher reicht noch nicht)
+      assert.equal(s.next, null);
+      assert.equal(s.progress, 1);
+    });
+    test('Zwischenziel außerhalb von Start–Ziel wird nicht gewertet', () => {
+      const w = series(3, 1, 90, 0);
+      const g = { target: { kg: 85, setAt: TODAY, startKg: 90, startDate: TODAY }, milestones: [{ id: 'a', kg: 92 }, { id: 'b', kg: 84 }, { id: 'c', kg: 88 }] };
+      const s = app.weightGoalStatus(g, w, TODAY);
+      same(s.steps.filter((x) => x.off).map((x) => x.kg).sort(), [84, 92]);
+      assert.equal(s.next.kg, 88);
+    });
+    test('Ziel ohne Gewicht: der erste Check-in danach ist der Start', () => {
+      const g = app.withWeightTarget(null, 80, [], '2026-11-10');
+      same(g.target, { kg: 80, setAt: '2026-11-10', startKg: null, startDate: '2026-11-10' });
+      const none = app.weightGoalStatus(g, [], TODAY);
+      assert.equal(none.startKg, null);
+      assert.equal(none.next.kind, 'target');
+      const w = app.normWeightList([{ id: 'a', date: '2026-11-12', kg: 88 }, { id: 'b', date: TODAY, kg: 87 }]);
+      const s = app.weightGoalStatus(g, w, TODAY);
+      assert.equal(s.startKg, 88);
+      assert.equal(s.startDate, '2026-11-12');
+      near(s.progress, 1 / 8, 1e-9);
+    });
+  });
+
+  describe('Trend', () => {
+    test('gleichmäßige Abnahme: Rate und Trendgewicht stimmen exakt (täglich und alle 3 Tage)', () => {
+      const daily = app.weightTrend(series(28, 1, 90, -0.07), TODAY);
+      assert.equal(daily.ok, true);
+      near(daily.ratePerWeek, -0.49, 0.005);
+      near(daily.trendKg, 88.11, 0.02);
+      near(daily.kcalPerDay, -0.07 * 7700, 10);
+      const third = app.weightTrend(series(10, 3, 90, -0.07), TODAY);
+      near(third.ratePerWeek, -0.49, 0.005);
+      near(third.trendKg, 88.11, 0.02);
+      assert.equal(third.n, 10);
+      assert.equal(third.spanDays, 27);
+    });
+    test('Glättung: Wasserschwankungen verfälschen die Rate kaum; die Unsicherheit wächst mit der Streuung', () => {
+      const clean = app.weightTrend(series(28, 1, 90, -0.07), TODAY);
+      const noisy = app.weightTrend(series(28, 1, 90, -0.07, { noise }), TODAY);
+      near(noisy.ratePerWeek, -0.49, 0.06);
+      assert.ok(noisy.seRatePerWeek > clean.seRatePerWeek, 'mehr Streuung → breitere Spanne');
+      // ein einzelner Ausreißer am letzten Tag (+1,5 kg Wasser) ändert die Rate nur wenig
+      const spike = series(28, 1, 90, -0.07).map((w, i, a) => (i === a.length - 1 ? { ...w, kg: w.kg + 1.5 } : w));
+      near(app.weightTrend(spike, TODAY).ratePerWeek, -0.49, 0.12);
+      // die geglätteten Werte schwanken weniger als die Messwerte
+      const jump = (arr) => Math.max(...arr.slice(1).map((v, i) => Math.abs(v - arr[i])));
+      assert.ok(jump(noisy.smoothed.map((s) => s.kg)) < 0.3 * jump(series(28, 1, 90, -0.07, { noise }).map((w) => w.kg)));
+    });
+    test('nur die letzten 28 Tage zählen', () => {
+      const old = series(20, 2, 100, -0.3, { end: app.addDays(TODAY, -30) });           // steiler Verlauf davor
+      const recent = series(14, 2, 90, -0.05).map((w) => ({ ...w, id: `r${w.id}` }));
+      const t = app.weightTrend(app.normWeightList([...old, ...recent]), TODAY);
+      assert.equal(t.n, 14);
+      near(t.ratePerWeek, -0.35, 0.01);
+    });
+    test('Mindestens 5 Check-ins über mindestens 10 Tage – sonst kein Trend', () => {
+      assert.equal(app.weightTrend(series(4, 5, 90, -0.07), TODAY).ok, false, '4 Check-ins über 15 Tage');
+      assert.equal(app.weightTrend(series(10, 1, 90, -0.07), TODAY).ok, false, '10 Check-ins über 9 Tage');
+      const few = app.weightTrend(series(4, 5, 90, -0.07), TODAY);
+      assert.equal(few.n, 4);
+      assert.equal(few.ratePerWeek, null);
+      assert.equal(app.weightTrend(series(6, 2, 90, -0.07), TODAY).ok, true, '6 Check-ins über 10 Tage');
+      assert.equal(app.weightTrend(series(5, 3, 90, -0.07), TODAY).ok, true, '5 Check-ins über 12 Tage');
+      assert.equal(app.weightTrend([], TODAY).ok, false);
+    });
+    test('linFit: Steigung, Achsenabschnitt, Standardfehler', () => {
+      const f = app.linFit([{ x: 0, y: 1 }, { x: 1, y: 3 }, { x: 2, y: 5 }]);
+      near(f.slope, 2); near(f.intercept, 1); near(f.se, 0);
+      assert.equal(app.linFit([{ x: 1, y: 1 }, { x: 1, y: 2 }]), null);
+    });
+  });
+
+  describe('Prognose', () => {
+    const trend = (perWeek, se = 0.05, kg = 90, lastDate = TODAY) => ({ ok: true, n: 10, spanDays: 27, lastDate, ratePerWeek: perWeek, seRatePerWeek: se, trendKg: kg });
+
+    test('Hall-Modell: nah fast wie linear, fern deutlich länger, jenseits des Plateaus unerreichbar', () => {
+      const v = 0.5 / 7;                                                   // 0,5 kg/Woche
+      near(app.hallDays(1, v), 14, 0.5);                                   // linear: 14 Tage
+      const far = app.hallDays(10, v);                                     // linear: 140 Tage
+      assert.ok(far > 160 && far < 180, `10 kg: ${far}`);
+      near(far, -365 * Math.log(1 - 10 / (v * 365)), 1e-9);
+      assert.equal(app.hallDays(30, v), Infinity);                         // Plateau bei 0,5/7 × 365 ≈ 26 kg
+      assert.equal(app.hallDays(0, v), 0);
+      assert.equal(app.hallDays(5, 0), Infinity);
+    });
+    test('Spanne statt Einzelwert: min ≤ Mitte ≤ max, einfache Hochrechnung ist kürzer', () => {
+      const f = app.weightForecast(trend(-0.5, 0.05), 85, TODAY, -1);
+      assert.equal(f.status, 'ok');
+      near(f.distKg, 5);
+      assert.ok(f.days.min < f.days.mid && f.days.mid < f.days.max);
+      near(f.linearDays, 70, 1e-6);
+      assert.ok(f.days.mid > f.linearDays, 'mit nachlassendem Tempo dauert es länger');
+      assert.equal(app.fmtForecastSpan(f.days), 'ca. 10–12 Wochen');
+      assert.equal(f.date, app.addDays(TODAY, Math.round(f.days.mid)));
+      assert.equal(app.fmtApproxDate(f.date, TODAY), 'Mitte Februar 2027');
+    });
+    test('Zunahme funktioniert spiegelbildlich', () => {
+      const f = app.weightForecast(trend(0.25, 0.03, 70), 72, TODAY, 1);
+      assert.equal(f.status, 'ok');
+      near(f.towardPerWeek, 0.25);
+      assert.equal(app.fmtForecastSpan(f.days), 'ca. 8–10 Wochen');
+    });
+    test('Stillstand unter 0,1 kg/Woche', () => {
+      for (const r of [0, 0.05, -0.09]) assert.equal(app.weightForecast(trend(r), 85, TODAY, -1).status, 'stall', String(r));
+      assert.equal(app.weightForecast(trend(-0.1), 88, TODAY, -1).status, 'ok', 'genau 0,1 zählt');
+      const h = app.forecastHint(app.weightForecast(trend(-0.03), 85, TODAY, -1), trend(-0.03));
+      assert.match(h.long, /Aktuell kein Fortschritt Richtung Ziel/);
+      assert.equal(h.short, 'aktuell kein Fortschritt');
+    });
+    test('Trend in die falsche Richtung', () => {
+      const t = trend(0.3);
+      const f = app.weightForecast(t, 85, TODAY, -1);
+      assert.equal(f.status, 'wrong');
+      assert.equal(f.days, null);
+      assert.match(app.forecastHint(f, t).long, /Aktuell kein Fortschritt Richtung Ziel.*\+0,30 kg\/Woche/);
+      assert.equal(app.weightForecast(trend(-0.3, 0.05, 70), 75, TODAY, 1).status, 'wrong', 'Zunahme gewünscht, Gewicht fällt');
+    });
+    test('zu wenige Messungen: verständlicher Hinweis statt Zahl', () => {
+      const t = app.weightTrend(series(3, 2, 90, -0.07), TODAY);
+      const f = app.weightForecast(t, 85, TODAY, -1);
+      assert.equal(f.status, 'few');
+      assert.equal(f.days, null);
+      assert.match(app.forecastHint(f, t).long, /mindestens 5 Gewichts-Check-ins über 10 Tage.*3 Check-ins über 4 Tage/);
+      assert.equal(app.weightForecast(null, 85, TODAY, -1).status, 'few');
+    });
+    test('Ziel jenseits des Plateaus: Hinweis mit dem Gewicht, bei dem die Kurve abflacht', () => {
+      const t = trend(-0.2, 0.03, 100);                                    // Plateau: 100 − 0,2/7 × 365 ≈ 89,6 kg
+      const f = app.weightForecast(t, 80, TODAY, -1);
+      assert.equal(f.status, 'plateau');
+      near(f.plateauKg, 100 - (0.2 / 7) * 365, 1e-9);
+      assert.match(app.forecastHint(f, t).long, /flacht bei etwa 90 kg ab/);
+    });
+    test('unsicherer Trend: nach oben offene Spanne („mind.“)', () => {
+      const f = app.weightForecast(trend(-0.2, 0.25), 88, TODAY, -1);     // langsamster Fall: kein Fortschritt
+      assert.equal(f.status, 'ok');
+      assert.equal(f.days.max, Infinity);
+      assert.match(app.fmtForecastSpan(f.days), /^mind\. \d+ Wochen$/);
+    });
+    test('letzter Check-in liegt zurück: Restzeit zählt ab heute', () => {
+      const today = app.addDays(TODAY, 7);
+      const a = app.weightForecast(trend(-0.5, 0.05), 85, TODAY, -1);
+      const b = app.weightForecast(trend(-0.5, 0.05, 90, TODAY), 85, today, -1);
+      near(b.days.mid, a.days.mid - 7, 1e-6);
+    });
+    test('Texte: Wochen, Monate, „in den nächsten Tagen“, Datum nah und fern', () => {
+      assert.equal(app.fmtForecastSpan({ min: 1, mid: 2, max: 3 }), 'in den nächsten Tagen');
+      assert.equal(app.fmtForecastSpan({ min: 6, mid: 7, max: 8 }), 'ca. 1 Woche');
+      assert.equal(app.fmtForecastSpan({ min: 60, mid: 70, max: 80 }), 'ca. 9–11 Wochen');
+      assert.equal(app.fmtForecastSpan({ min: 200, mid: 240, max: 290 }), 'ca. 7–10 Monate');
+      assert.equal(app.fmtForecastSpan({ min: 200, mid: 240, max: Infinity }), 'mind. 7 Monate');
+      assert.equal(app.fmtApproxDate(app.addDays(TODAY, 2), TODAY), '');
+      assert.equal(app.fmtApproxDate('2026-12-20', TODAY), 'um den 20. Dez.');
+      assert.equal(app.fmtApproxDate('2027-01-04', TODAY), 'um den 4. Jan. 2027');
+      assert.equal(app.fmtApproxDate('2027-05-05', TODAY), 'Anfang Mai 2027');
+      assert.equal(app.fmtApproxDate('2027-06-28', TODAY), 'Ende Juni 2027');
+    });
+    test('aus echten Check-ins: nächstes Zwischenziel früher als das Endziel', () => {
+      const w = series(14, 2, 92, -0.07, { noise: (i) => noise(i) * 0.5 });
+      const t = app.weightTrend(w, TODAY);
+      const near1 = app.weightForecast(t, 89, TODAY, -1);
+      const final = app.weightForecast(t, 84, TODAY, -1);
+      assert.equal(near1.status, 'ok');
+      assert.equal(final.status, 'ok');
+      assert.ok(near1.days.mid < final.days.mid);
+      assert.match(app.fmtForecastSpan(final.days), /^ca\. \d+(–\d+)? Wochen$/);
+    });
+  });
+
+  describe('Backup und Import', () => {
+    const goals = { target: { kg: 85, setAt: '2026-11-01', startKg: 92, startDate: '2026-11-01' }, milestones: [{ id: 'a', kg: 90 }, { id: 'b', kg: 88 }] };
+    test('Ziele bleiben beim Export/Import erhalten', () => {
+      const before = app.Nutri.weightGoals;
+      const loaded = app.Nutri.loaded;
+      app.Nutri.weightGoals = app.normWeightGoals(goals);
+      app.Nutri.loaded = true;
+      try {
+        const payload = app.buildBackupPayload();
+        same(payload.data.nutrition.weightGoals, goals);
+        const again = app.parseBackup(JSON.stringify(payload));
+        assert.equal(again.ok, true);
+        same(again.data.nutrition.weightGoals, goals);
+      } finally { app.Nutri.weightGoals = before; app.Nutri.loaded = loaded; }
+    });
+    test('älteres Backup ohne Ziele lässt vorhandene Ziele unverändert (null)', () => {
+      const bk = { app: 'IRONLOG_GYM_TRACKER', version: app.BACKUP_VERSION, data: { exercises: [{ id: 'e', name: 'x' }], machines: [], splits: [{ id: 'sp1', order: 1, name: 'Push', items: [] }], sessions: [],
+        nutrition: { foods: [], entries: [], goals: [], weights: [] } } };
+      assert.equal(app.parseBackup(JSON.stringify(bk)).data.nutrition.weightGoals, null);
+      bk.data.nutrition.weightGoals = { target: { kg: 'kaputt' }, milestones: [{ kg: 88 }] };
+      const r = app.parseBackup(JSON.stringify(bk)).data.nutrition.weightGoals;
+      assert.equal(r.target, null);
+      same(r.milestones.map((m) => m.kg), [88]);
+    });
+    test('Teil-Import aus einem IRONLOG-Backup liefert die Ziele mit', () => {
+      const bk = JSON.stringify({ app: 'IRONLOG_GYM_TRACKER', version: app.BACKUP_VERSION, data: { exercises: [], machines: [], splits: [], sessions: [],
+        nutrition: { foods: [], entries: [], goals: [], weights: [{ id: 'bw1', date: '2026-11-20', kg: 90 }], weightGoals: goals } } });
+      const r = app.parseNutritionImport(bk);
+      assert.equal(r.ok, true);
+      same(r.weightGoals, goals);
+    });
+  });
+
+  test('Changelog nennt die aktuelle Version zuerst', () => {
+    assert.equal(`${app.CHANGELOG[0].v}-ernaehrung`, app.APP_BUILD);
+    assert.ok(app.CHANGELOG.every((c) => /^\d+\.\d+\.\d+$/.test(c.v) && app.isValidIso(c.date) && c.items.length));
+  });
+});
+
 describe('Backup in Teilen (Android-App ohne Datei-Speicherung)', () => {
   test('in Teilen kopiertes und mit Zeilenumbrüchen zusammengesetztes Backup lässt sich laden', () => {
     const b = JSON.stringify({ app: 'IRONLOG_GYM_TRACKER', version: app.BACKUP_VERSION, data: {

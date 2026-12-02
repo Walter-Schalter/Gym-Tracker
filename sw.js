@@ -1,4 +1,4 @@
-/* IRONLOG · Service Worker · Build 3.2.0-ernaehrung
+/* IRONLOG · Service Worker · Build 3.5.1-ernaehrung
    ----------------------------------------------------------------------------
    Aufgabe: Die App startet auch ohne Netz (Studio-Keller) und aktualisiert
    sich selbst, sobald eine neue index.html auf dem Server liegt.
@@ -26,7 +26,7 @@
    ---------------------------------------------------------------------------- */
 'use strict';
 
-const BUILD = '3.2.0-ernaehrung';
+const BUILD = '3.5.1-ernaehrung';
 const SW_MARK = 'IRONLOG · Service Worker';
 const SCOPE = self.registration.scope;                       // z. B. https://name.github.io/gym/
 const CACHE = 'ironlog-app:' + new URL(SCOPE).pathname;      // je Installationsort ein eigener Cache
