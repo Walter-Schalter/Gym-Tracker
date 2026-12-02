@@ -6,7 +6,7 @@
 import { DAY_MS, MONTHS_SHORT } from './constants.js';
 import { clamp, esc, fmtDate } from './utils.js';
 
-export const VIZ_COLORS = ['#199e70', '#d95926', '#3987e5', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'];
+export const VIZ_COLORS = ['var(--accent)', '#60a5fa', '#c084fc', '#f59e0b', '#f472b6', '#2dd4bf', '#818cf8', '#fb7185'];
 export const vizColor = (slot) => VIZ_COLORS[slot % VIZ_COLORS.length];
 
 function niceStep(span, target) {
@@ -114,8 +114,8 @@ function drawLineChart(host) {
   let svg = `<svg viewBox="0 0 ${W} ${H}" height="${H}" aria-hidden="true">`;
   if (single) {
     svg += `<defs><linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">`
-      + `<stop offset="0%" stop-color="${series[0].color}" stop-opacity="0.22"/>`
-      + `<stop offset="100%" stop-color="${series[0].color}" stop-opacity="0.01"/>`
+      + `<stop offset="0%" stop-color="${series[0].color}" stop-opacity="0.18"/>`
+      + `<stop offset="100%" stop-color="${series[0].color}" stop-opacity="0"/>`
       + `</linearGradient></defs>`;
   }
 
@@ -142,7 +142,7 @@ function drawLineChart(host) {
     const dense = pts.length > 26;
     pts.forEach((p, i) => {
       if (dense && i !== pts.length - 1) return;
-      svg += `<circle class="chart-dot" cx="${p[0]}" cy="${p[1]}" r="4.5" fill="${s.color}"/>`;
+      svg += `<circle class="chart-dot" cx="${p[0]}" cy="${p[1]}" r="3.6" fill="${s.color}"/>`;
     });
   });
 
@@ -156,7 +156,7 @@ function drawLineChart(host) {
   }
 
   svg += `<g class="chart-active" visibility="hidden"><line class="chart-cross" y1="${mT - 6}" y2="${H - mB}"/>`;
-  series.forEach((s) => { svg += `<circle class="chart-dot" r="6" fill="${s.color}" data-series="${esc(s.id)}"/>`; });
+  series.forEach((s) => { svg += `<circle class="chart-dot" r="5.5" fill="${s.color}" data-series="${esc(s.id)}"/>`; });
   svg += '</g></svg>';
 
   host.innerHTML = `${svg}<div class="chart-tip" role="status"></div>`;

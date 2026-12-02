@@ -1,7 +1,8 @@
 /**
- * IRONLOG 4.0 – Modul- & Feature-Tests (ESM nativ in Node)
- * Prüft: Service-Worker-Vollständigkeit, Kein-Satzpausen-Timer-Regel, Scheibenrechner,
- * Progression & PR-Engine, Muskel-Heatmap, Recap-Daten, Mahlzeiten-Vorlagen & Makro-Matcher.
+ * IRONLOG 4.0.1 – Modul- & Feature-Tests (ESM nativ in Node)
+ * Prüft: Service-Worker-Vollständigkeit, Kein-Satzpausen-Timer-Regel,
+ * Live-PR-Erkennung, Symmetrie & Konsistenz, Muskel-Heatmap, Recap-Daten,
+ * Mahlzeiten-Vorlagen & Makro-Matcher.
  */
 process.env.TZ = 'Europe/Berlin';
 
@@ -12,37 +13,41 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { APP_BUILD, APP_VERSION, INITIAL_EXERCISES, INITIAL_MACHINES } from '../js/constants.js';
-import { calcPlates, renderBarbellSvg, DEFAULT_PLATES } from '../js/plates.js';
 import {
-  calcProgressionHint,
   detectSetPR,
   sessionPRs,
   calcMuscleSymmetry,
   calcConsistencyTelemetry
-} from '../js/progression.js';
+} from '../js/workout-math.js';
 import { computeMuscleHeatmap, renderHeatmapSvg, inferSubRegion } from '../js/heatmap.js';
 import { buildRecapData } from '../js/recap.js';
-import { normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros } from '../js/macro-matcher.js';
+import { normTemplateList, templateTotals, matchRemainingMacros } from '../js/macro-matcher.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 describe('PWA Offline & Architektur-Integrität', () => {
-  test('Alle CSS- und JS-Module in index.html & js/ stehen in sw.js ASSETS', () => {
+  test('Alle CSS- und JS-Module in index.html & js/ stehen in sw.js ASSETS (ohne entfernte Module)', () => {
     const html = readFileSync(join(root, 'index.html'), 'utf8');
     const sw = readFileSync(join(root, 'sw.js'), 'utf8');
     const cssRefs = [...html.matchAll(/href="\.\/(css\/[^"]+)"/g)].map((m) => m[1]);
     const jsFiles = readdirSync(join(root, 'js')).filter((f) => f.endsWith('.js')).map((f) => `js/${f}`);
 
     assert.ok(cssRefs.length >= 4);
-    assert.ok(jsFiles.length >= 10);
+    assert.ok(jsFiles.length >= 8);
 
     for (const rel of [...cssRefs, ...jsFiles]) {
       assert.equal(existsSync(join(root, rel)), true, `Datei existiert: ${rel}`);
       assert.ok(sw.includes(`'${rel}'`), `sw.js ASSETS enthält ${rel}`);
     }
+    assert.equal(existsSync(join(root, 'js/plates.js')), false, 'js/plates.js wurde entfernt');
+    assert.equal(existsSync(join(root, 'js/progression.js')), false, 'js/progression.js wurde entfernt');
+    assert.equal(sw.includes('js/plates.js'), false, 'sw.js referenziert js/plates.js nicht mehr');
+    assert.equal(sw.includes('js/progression.js'), false, 'sw.js referenziert js/progression.js nicht mehr');
+
     assert.ok(sw.includes(`const BUILD = '${APP_BUILD}'`));
     assert.ok(html.includes(`<meta name="ironlog-build" content="${APP_BUILD}">`));
-    assert.equal(APP_VERSION, '4.0.0');
+    assert.equal(APP_VERSION, '4.0.2');
+    assert.equal(APP_BUILD, '4.0.2-luxury');
   });
 
   test('Leitplanke: Kein Satzpausen- / Rest-Timer eingebaut', () => {
@@ -54,51 +59,7 @@ describe('PWA Offline & Architektur-Integrität', () => {
   });
 });
 
-describe('Scheibenrechner (Plate Calculator)', () => {
-  test('100 kg auf 20 kg Stange ergibt 25 + 15 kg (bzw. 2 × 20 kg ohne 25er)', () => {
-    const res = calcPlates(100, 20, DEFAULT_PLATES);
-    assert.equal(res.achievedKg, 100);
-    assert.equal(res.exact, true);
-    assert.deepEqual(res.plates, [{ kg: 25, count: 1 }, { kg: 15, count: 1 }]);
-
-    const no25 = calcPlates(100, 20, [20, 15, 10, 5, 2.5, 1.25]);
-    assert.deepEqual(no25.plates, [{ kg: 20, count: 2 }]);
-  });
-
-  test('87,5 kg auf 20 kg Stange ergibt 25 + 5 + 2,5 + 1,25 kg pro Seite', () => {
-    const res = calcPlates(87.5, 20, DEFAULT_PLATES);
-    assert.equal(res.achievedKg, 87.5);
-    assert.equal(res.exact, true);
-    assert.deepEqual(res.plates, [
-      { kg: 25, count: 1 },
-      { kg: 5, count: 1 },
-      { kg: 2.5, count: 1 },
-      { kg: 1.25, count: 1 }
-    ]);
-  });
-
-  test('Plate-Loaded Maschine (0 kg Stange) und unmögliche Zwischenwerte', () => {
-    const machineRes = calcPlates(90, 0, DEFAULT_PLATES);
-    assert.equal(machineRes.achievedKg, 90);
-    assert.deepEqual(machineRes.plates, [{ kg: 25, count: 1 }, { kg: 20, count: 1 }]);
-
-    const odd = calcPlates(61, 20, [20, 10, 5]);
-    assert.equal(odd.exact, false);
-    assert.equal(odd.achievedKg, 60);
-    assert.equal(odd.remainderKg, 1);
-  });
-
-  test('Unterhalb des Stangengewichts wird keine negative Scheibe erzeugt & SVG rendert', () => {
-    const low = calcPlates(15, 20, DEFAULT_PLATES);
-    assert.equal(low.achievedKg, 20);
-    assert.deepEqual(low.plates, []);
-    const svg = renderBarbellSvg(calcPlates(100, 20, DEFAULT_PLATES));
-    assert.match(svg, /^<svg class="barbell-svg"/);
-    assert.match(svg, /20/);
-  });
-});
-
-describe('Progression, PR-Erkennung, Symmetrie & Konsistenz', () => {
+describe('PR-Erkennung, Symmetrie & Konsistenz', () => {
   const sampleSessions = [
     {
       id: 's_old',
@@ -138,30 +99,6 @@ describe('Progression, PR-Erkennung, Symmetrie & Konsistenz', () => {
       ]
     }
   ];
-
-  test('Progressions-Hinweis schlägt konkrete kleinste Überlastung vor', () => {
-    const hint = calcProgressionHint({
-      sessions: sampleSessions,
-      exerciseId: 'ex_chest_press',
-      machineId: 'm_cp_2',
-      unit: 'kg',
-      lastSets: sampleSessions[0].entries[0].sets
-    });
-    assert.ok(hint);
-    assert.equal(hint.baseWeight, 80);
-    assert.equal(hint.baseReps, 8);
-    assert.match(hint.headline, /\+2,5 kg.*oder \+1 Wdh\./);
-
-    const pinHint = calcProgressionHint({
-      sessions: sampleSessions,
-      exerciseId: 'ex_lat_pulldown',
-      machineId: 'm_lp_1',
-      unit: 'pin',
-      lastSets: sampleSessions[1].entries[0].sets
-    });
-    assert.ok(pinHint);
-    assert.match(pinHint.headline, /\+1 Pin/);
-  });
 
   test('Live-PR-Erkennung unterscheidet neuen PR von erstem Baseline-Satz', () => {
     const noHist = detectSetPR({
@@ -224,7 +161,7 @@ describe('Progression, PR-Erkennung, Symmetrie & Konsistenz', () => {
 
     const cons = calcConsistencyTelemetry(sampleSessions, INITIAL_MACHINES, '2026-11-30', 12);
     assert.equal(cons.workouts28, 2);
-    assert.equal(cons.tonnage28Kg, 1280); // 2 * 80 * 8 = 1280 kg (Pin zählt nicht als kg-Tonnage)
+    assert.equal(cons.tonnage28Kg, 1280);
     assert.equal(cons.weekGrid.length, 12);
     assert.ok(cons.currentStreakWeeks >= 1);
   });

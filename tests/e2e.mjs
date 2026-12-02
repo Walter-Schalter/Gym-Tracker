@@ -724,11 +724,6 @@ await check('IRONLOG 4.0: Muskel-Heatmap, Scheibenrechner, Recap-Studio, Vorlage
   assert.ok(await top(p).locator('.matcher-card').count() >= 1);
   await top(p).locator('[data-match-idx="0"]').click(); await p.waitForTimeout(300);
   assert.ok(await p.locator('.nrow').count() >= 1);
-
-  // 4) Daten: Scheibenrechner
-  await p.click('.tab[data-tab="data"]'); await p.waitForTimeout(200);
-  await p.locator('[data-act="plate-calc"]').click(); await p.waitForTimeout(250);
-  assert.equal(await top(p).locator('.barbell-svg').count(), 1);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
 });
 

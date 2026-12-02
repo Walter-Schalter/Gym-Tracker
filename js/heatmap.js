@@ -205,7 +205,7 @@ export function renderHeatmapCard(data, { range = 'week', selectedId = 'Brust' }
     <div class="hm-card">
       <div class="hm-top">
         <span class="card-sub">${range === 'week' ? 'Laufende Woche vs. Wochenziel' : 'Letzte 28 Tage (4× Wochenziel)'}</span>
-        <div class="hm-range" role="group" aria-label="Zeitraum Muskel-Heatmap">
+        <div class="hm-range" role="group" aria-label="Zeitraum Muskel-Heatmap" style="--seg-n:2;--seg-i:${range === '4w' ? 1 : 0}">
           <button type="button" class="${cls('hm-range-btn', range === 'week' && 'is-active')}" data-act="hm-range" data-v="week">Woche</button>
           <button type="button" class="${cls('hm-range-btn', range === '4w' && 'is-active')}" data-act="hm-range" data-v="4w">4 Wochen</button>
         </div>

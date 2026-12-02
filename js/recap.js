@@ -3,8 +3,7 @@
    ========================================================================== */
 
 import { fmtDate, fmtNum } from './utils.js';
-import { calcSetVolume, fmtDurationShort, isWorkingSet, shortSplitName } from './workout-math.js';
-import { sessionPRs } from './progression.js';
+import { calcSetVolume, fmtDurationShort, isWorkingSet, sessionPRs, shortSplitName } from './workout-math.js';
 
 export const RECAP_STYLES = [
   { id: 'oled', label: 'OLED Carbon' },

@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.0.0';
-export const APP_BUILD = '4.0.0-ernaehrung';
+export const APP_VERSION = '4.0.2';
+export const APP_BUILD = '4.0.2-luxury';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,22 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.0.2',
+    date: '2026-12-02',
+    items: [
+      'Quiet Luxury Redesign: echte OLED-Tiefe mit eloxierten 1px-Top-Light-Kanten über alle 9 Farbschemata.',
+      'Präzisions-Typografie mit durchgehenden tabular-nums, ruhigere Übungskarten, veredelte Satz-Tabellen und harmonisierte Statistik- & Ernährungsansichten.',
+      'Fließende Übergänge: gleitende Kapsel in der Tab-Leiste und allen Umschaltern, weich animierte Fortschrittsringe und federnde Bottom-Sheets mit Backdrop-Blur.'
+    ]
+  },
+  {
+    v: '4.0.1',
+    date: '2026-12-02',
+    items: [
+      'Aufgeräumt: Scheibenrechner und Progressions-Hinweise („Nächstes Ziel“) entfernt – Live-PR-Erkennung, PR-Animation, Muskel-Heatmap, Konsistenz & Symmetrie, Workout-Recap und Ernährungs-Power-Ups bleiben unverändert.'
+    ]
+  },
   {
     v: '4.0.0',
     date: '2026-12-02',

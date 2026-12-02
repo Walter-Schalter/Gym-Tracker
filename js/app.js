@@ -21,15 +21,14 @@ import {
   isRealSet, realSets, isWorkingSet, isWorkoutSession, unitLabel,
   effectiveReps, calcE1RM, calcSetVolume,
   capForgottenTimer as _capForgottenTimer,
-  fmtTimer, fmtDurationShort, fmtDurationText, SPLIT_SEPARATOR, shortSplitName
+  fmtTimer, fmtDurationShort, fmtDurationText, SPLIT_SEPARATOR, shortSplitName,
+  detectSetPR, sessionPRs, calcMuscleSymmetry, calcConsistencyTelemetry
 } from './workout-math.js';
 import { VIZ_COLORS, vizColor, renderLineChart } from './charts.js';
-import { DEFAULT_BARS, DEFAULT_PLATES, calcPlates, renderBarbellSvg } from './plates.js';
-import { calcProgressionHint, detectSetPR, sessionPRs, calcMuscleSymmetry, calcConsistencyTelemetry } from './progression.js';
 import { computeMuscleHeatmap, renderHeatmapCard } from './heatmap.js';
 import { RECAP_STYLES, buildRecapData, renderRecapCanvas, exportRecapPng } from './recap.js';
 import { normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros } from './macro-matcher.js';
-import { animateNumbers, triggerPrBurst } from './ui-motion.js';
+import { animateNumbers, animateRings, triggerPrBurst } from './ui-motion.js';
 
 const capForgottenTimer = (d = S.draft) => _capForgottenTimer(d);
 
@@ -46,7 +45,6 @@ const S = {
   sessions: [],
   drafts: {},                 // nur Entwürfe mit echten Eingaben: { "<datum>_<splitId>": draft }
   volumeTargets: { ...DEFAULT_VOLUME_TARGETS },
-  plateConfig: { barKg: 20, plates: [...DEFAULT_PLATES] },
   draft: null,                // aktuell im Training-Tab geöffneter Entwurf
   lastBackupAt: null,
   preUpdate: null,            // { takenAt, counts } – Sicherung des Standes vor dem Update auf Version 2
@@ -338,7 +336,7 @@ async function loadState() {
   await Storage.init();
   Storage.syncRev();      // ab hier gilt: was andere Fenster später schreiben, fällt als „geändert“ auf
 
-  const [exercises, machines, splits, sessions, initialized, draftsMap, savedTargets, lastBackupAt, savedDraft, appVersion, preUpdate, savedPlates] = await Promise.all([
+  const [exercises, machines, splits, sessions, initialized, draftsMap, savedTargets, lastBackupAt, savedDraft, appVersion, preUpdate] = await Promise.all([
     Storage.getAll('exercises'),
     Storage.getAll('machines'),
     Storage.getAll('splits'),
@@ -349,15 +347,8 @@ async function loadState() {
     Storage.getMeta('lastBackupAt'),
     Storage.getMeta('activeDraft'),
     Storage.getMeta('appVersion'),
-    Storage.getMeta('preUpdateSnapshot'),
-    Storage.getMeta('plateConfig')
+    Storage.getMeta('preUpdateSnapshot')
   ]);
-  if (savedPlates && typeof savedPlates === 'object') {
-    const barKg = Number(savedPlates.barKg);
-    const plates = Array.isArray(savedPlates.plates) ? savedPlates.plates.map(Number).filter((n) => n > 0) : null;
-    if (Number.isFinite(barKg) && barKg >= 0) S.plateConfig.barKg = barKg;
-    if (plates && plates.length) S.plateConfig.plates = plates;
-  }
 
   const hasAnyData = exercises.length > 0 || machines.length > 0 || splits.length > 0 || sessions.length > 0;
 
@@ -2509,7 +2500,8 @@ function initSheetDrag(handle) {
 
   const onMove = (e) => {
     if (!dragging) return;
-    const dy = Math.max(0, e.clientY - startY);
+    const rawDy = e.clientY - startY;
+    const dy = rawDy < 0 ? rawDy * 0.16 : rawDy;
     const now = performance.now();
     if (now > lastT) velocity = (e.clientY - lastY) / (now - lastT);
     lastY = e.clientY; lastT = now;
@@ -2761,6 +2753,9 @@ function switchTab(tab, { fromBack = false, keepScroll = false } = {}) {
     btn.classList.toggle('is-active', active);
     if (active) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
   });
+  const tabIdx = Object.keys(TABS).indexOf(tab);
+  const tb = $('.tabbar');
+  if (tb && tabIdx >= 0) tb.style.setProperty('--tab-i', String(tabIdx));
 
   renderView(tab);
   if (prev !== tab) window.scrollTo(0, keepScroll ? (tabScroll[tab] || 0) : 0);
@@ -2783,7 +2778,9 @@ function renderView(tab = S.ui.tab) {
   try {
     view.render();
     renderAppBar();
-    animateNumbers($(`#view-${tab}`));
+    const viewEl = $(`#view-${tab}`);
+    animateNumbers(viewEl);
+    animateRings(viewEl);
   } catch (e) {
     reportError(e, `render:${tab}`);
   }
@@ -3405,34 +3402,14 @@ function exerciseCard(entry, i, d) {
                   </button>` : html`<span class="unit-toggle is-static">${unitLabel(unit)}</span>`}
               </div>
               ${machine ? html`
-                <div class="machine-tools">
-                  <button type="button" class="${cls('machine-note', !machine.setupNote && 'is-empty')}" data-act="machine-note" style="flex:1;margin-top:0">
-                    ${icon('sliders')}<span>${machine.setupNote || 'Einstellung notieren (Sitz, Polster …)'}</span>
-                  </button>
-                  ${unit === 'kg' ? html`<button type="button" class="plate-trigger" data-act="plate-calc" aria-label="Scheibenrechner für ${name}">${icon('disc')}Scheiben</button>` : ''}
-                </div>` : ''}
+                <button type="button" class="${cls('machine-note', !machine.setupNote && 'is-empty')}" data-act="machine-note">
+                  ${icon('sliders')}<span>${machine.setupNote || 'Einstellung notieren (Sitz, Polster …)'}</span>
+                </button>` : ''}
               ${(() => {
                 if (!last || !last.sets.length) return '';
                 const prevWork = last.sets.filter((s) => s.type !== 'warmup');
                 const shownSets = prevWork.length ? prevWork : last.sets;
-                const hint = calcProgressionHint({
-                  sessions: S.sessions,
-                  exerciseId: entry.exerciseId,
-                  machineId: entry.machineId,
-                  unit,
-                  lastSets: shownSets,
-                  excludeSessionId: d.editingSessionId || null
-                });
-                return html`
-                  <p class="machine-last num">Zuletzt (${fmtDate(last.date, 'short')}): <b>${shownSets.map(fmtSetShort).join(' · ')}</b></p>
-                  ${hint ? html`
-                    <div class="prog-hint" data-key="prog-${entry.entryId}">
-                      ${icon('sparkle')}
-                      <div class="prog-hint-body">
-                        <span class="prog-hint-title">Nächstes Ziel (${hint.detail})</span>
-                        <span class="prog-hint-text num">${hint.headline}</span>
-                      </div>
-                    </div>` : ''}`;
+                return html`<p class="machine-last num">Zuletzt (${fmtDate(last.date, 'short')}): <b>${shownSets.map(fmtSetShort).join(' · ')}</b></p>`;
               })()}
             </div>` : html`
             <div class="machine"><p class="hint">${machineName(entry.machineId, entry)} · ${unitLabel(unit)}</p></div>`}
@@ -3683,13 +3660,11 @@ Actions['entry-menu'] = async (el) => {
   const d = S.draft;
   const hasEx = Boolean(Idx.ex(entry.exerciseId));
   const hasMachine = Boolean(Idx.mach(entry.machineId));
-  const unit = unitOf(entry.machineId, entry);
   const last = lastPerformance(entry.exerciseId, entry.machineId, d.date, d.editingSessionId || null);
   const choice = await actionSheet({
     title: exerciseName(entry.exerciseId, entry),
     actions: [
       last && { value: 'fill', label: 'Vorwerte übernehmen', icon: 'copy', hint: `Werte vom ${fmtDate(last.date, 'day')} in alle Sätze eintragen` },
-      unit === 'kg' && { value: 'plates', label: 'Scheibenrechner', icon: 'disc', hint: 'Hantelscheiben für das Zielgewicht berechnen' },
       hasEx && { value: 'swap', label: 'Übung tauschen', icon: 'swap', hint: 'Nur für diese Einheit' },
       hasMachine && { value: 'machine', label: 'Gerät bearbeiten', icon: 'sliders', hint: 'Name, Einheit (kg/Pin), Einstellung' },
       hasEx && { value: 'new-machine', label: 'Neues Gerät anlegen', icon: 'plus' },
@@ -3701,7 +3676,6 @@ Actions['entry-menu'] = async (el) => {
   });
   if (!choice) return;
   if (choice === 'fill') fillPrevious(entry);
-  else if (choice === 'plates') openPlateCalculatorSheet(firstEntryWeight(entry));
   else if (choice === 'swap') await swapEntryExercise(entry);
   else if (choice === 'machine') await openEditMachine(entry.machineId);
   else if (choice === 'new-machine') {
@@ -5683,14 +5657,6 @@ function dataMarkup() {
     <section class="data-section" aria-labelledby="sec-tools">
       <h2 class="section-title" id="sec-tools">Werkzeuge</h2>
       <div class="group">
-        <button type="button" class="row" data-act="plate-calc">
-          <span class="row-icon row-icon--accent">${icon('disc')}</span>
-          <span class="row-text">
-            <span class="row-title">Scheibenrechner</span>
-            <span class="row-sub">Hantelbeladung für jedes Zielgewicht berechnen</span>
-          </span>
-          <span class="row-end">${icon('chevron-right')}</span>
-        </button>
         <button type="button" class="row" data-act="demo-toggle">
           <span class="row-icon">${icon('flask')}</span>
           <span class="row-text">
@@ -10243,11 +10209,14 @@ function bodyMarkup() {
       ${energyTileMarkup(tdee, 'btdee')}
       <div class="bprofile">
         <label class="input-unit bprofile-h"><input class="input num" type="number" inputmode="numeric" min="120" max="230" step="1" placeholder="Größe" aria-label="Körpergröße in cm" data-change="body-height" data-key="bp-h" value="${Nutri.profile.heightCm !== null ? String(Nutri.profile.heightCm) : ''}"><span>cm</span></label>
-        <select class="input bprofile-s" aria-label="Geschlecht" data-change="body-sex" data-key="bp-s">
-          <option value="" ${Nutri.profile.sex ? '' : raw('selected')}>Geschlecht –</option>
-          <option value="m" ${Nutri.profile.sex === 'm' ? raw('selected') : ''}>männlich</option>
-          <option value="w" ${Nutri.profile.sex === 'w' ? raw('selected') : ''}>weiblich</option>
-        </select>
+        <div class="select-wrap">
+          <select class="input bprofile-s" aria-label="Geschlecht" data-change="body-sex" data-key="bp-s">
+            <option value="" ${Nutri.profile.sex ? '' : raw('selected')}>Geschlecht –</option>
+            <option value="m" ${Nutri.profile.sex === 'm' ? raw('selected') : ''}>männlich</option>
+            <option value="w" ${Nutri.profile.sex === 'w' ? raw('selected') : ''}>weiblich</option>
+          </select>
+          ${icon('chevron-down', 'select-chevron')}
+        </div>
       </div>
       <button type="button" class="${cls('info-btn info-btn--row', S.ui.body.info && 'is-open')}" data-act="body-info" aria-expanded="${S.ui.body.info ? 'true' : 'false'}">${icon('info')}<span>So wird gerechnet</span></button>
       ${S.ui.body.info ? html`
@@ -10312,7 +10281,7 @@ function bodyVisualizationMarkup(today) {
   return html`
     <div class="body-viz-head">
       <h2 class="section-title" style="padding:0">Körper-Analyse</h2>
-      <div class="body-viz-switch" role="group" aria-label="Darstellung wählen">
+      <div class="body-viz-switch" role="group" aria-label="Darstellung wählen" style="--seg-n:2;--seg-i:${viz === 'heatmap' ? 1 : 0}">
         <button type="button" class="${cls('body-viz-btn', viz === 'figure' && 'is-active')}" data-act="body-viz" data-v="figure">Figur</button>
         <button type="button" class="${cls('body-viz-btn', viz === 'heatmap' && 'is-active')}" data-act="body-viz" data-v="heatmap">Muskel-Heatmap</button>
       </div>
@@ -11453,128 +11422,8 @@ async function maybeShowChangelogV2() {
 }
 
 /* ==========================================================================
-   15 · IRONLOG 4.0 POWER FEATURES (Plates, Heatmap, Recap, Vorlagen, Matcher)
+   15 · IRONLOG 4.0 POWER FEATURES (Heatmap, Recap, Vorlagen, Matcher)
    ========================================================================== */
-
-function firstEntryWeight(entry) {
-  if (!entry) return 60;
-  for (let j = 0; j < (entry.sets || []).length; j++) {
-    const s = entry.sets[j];
-    const w = parseNum(s.weight);
-    if (w !== null && w > 0) return w;
-    const g = ghostSet(entry, j);
-    if (g && Number(g.weight) > 0) return Number(g.weight);
-  }
-  return 60;
-}
-
-function openPlateCalculatorSheet(initialWeight = 60) {
-  let targetKg = Math.max(0, Number(parseNum(initialWeight)) || 60);
-  let barKg = Number(S.plateConfig && S.plateConfig.barKg);
-  if (!Number.isFinite(barKg) || barKg < 0) barKg = 20;
-  const availSet = new Set(Array.isArray(S.plateConfig && S.plateConfig.plates) && S.plateConfig.plates.length ? S.plateConfig.plates : DEFAULT_PLATES);
-  const allPlates = [25, 20, 15, 10, 5, 2.5, 1.25];
-  const saveCfg = () => {
-    S.plateConfig = { barKg, plates: allPlates.filter((p) => availSet.has(p)) };
-    Storage.bg(Storage.setMeta('plateConfig', S.plateConfig));
-  };
-
-  const renderBody = () => {
-    const res = calcPlates(targetKg, barKg, Array.from(availSet));
-    const colorMap = { 25: '#ef4444', 20: '#3b82f6', 15: '#eab308', 10: '#22c55e', 5: '#f8fafc', 2.5: '#64748b', 1.25: '#94a3b8' };
-    return html`
-      <div class="plate-sheet">
-        <div class="plate-top">
-          <div class="plate-input-wrap">
-            <label for="plate-target-input">Zielgewicht (kg)</label>
-            <input id="plate-target-input" class="input num" type="text" inputmode="decimal" value="${numToInput(targetKg)}" data-plate-input data-select-on-focus>
-          </div>
-          <div class="plate-presets">
-            ${[-5, -2.5, 2.5, 5].map((d) => html`<button type="button" class="chip num" data-plate-step="${d}">${d > 0 ? `+${fmtNum(d)}` : fmtNum(d)}</button>`)}
-          </div>
-        </div>
-
-        <div class="plate-bar-chips" role="group" aria-label="Stangengewicht">
-          ${DEFAULT_BARS.map((b) => html`<button type="button" class="${cls('chip', barKg === b.kg && 'is-active')}" data-plate-bar="${b.kg}">${b.label}</button>`)}
-        </div>
-
-        <div class="plate-vis">
-          ${raw(renderBarbellSvg(res))}
-          <p class="hint num" style="margin:8px 0 0">
-            Gesamt: <b>${fmtNum(res.achievedKg)} kg</b> (${fmtNum(res.barKg)} kg + 2 × ${fmtNum(res.perSideActual)} kg)
-            ${!res.exact ? html` · Differenz ${res.remainderKg > 0 ? '+' : ''}${fmtNum(res.remainderKg)} kg` : ''}
-          </p>
-        </div>
-
-        ${res.plates.length ? html`
-          <div>
-            <p class="overline" style="margin-bottom:6px">Pro Seite auflegen</p>
-            <div class="plate-list">
-              ${res.plates.map((p) => html`
-                <span class="plate-pill num">
-                  <i class="plate-dot" style="background:${colorMap[p.kg] || 'var(--accent)'}"></i>
-                  <span>${p.count} × ${fmtNum(p.kg)} kg</span>
-                </span>`)}
-            </div>
-          </div>` : ''}
-
-        <div>
-          <p class="overline" style="margin-bottom:6px">Verfügbare Scheiben (kg)</p>
-          <div class="plate-toggle-grid">
-            ${allPlates.map((p) => html`<button type="button" class="${cls('plate-avail-btn num', availSet.has(p) && 'is-on')}" data-plate-avail="${p}">${fmtNum(p)}</button>`)}
-          </div>
-        </div>
-      </div>`;
-  };
-
-  Sheets.open({
-    title: 'Scheibenrechner',
-    subtitle: 'Verteilung pro Hantelseite',
-    body: renderBody(),
-    onMount(el) {
-      const refresh = () => {
-        const body = el.querySelector('.panel-body');
-        if (body) patch(body, renderBody());
-      };
-      el.addEventListener('input', (e) => {
-        if (!e.target.matches('[data-plate-input]')) return;
-        const v = parseNum(e.target.value);
-        if (v !== null && v >= 0 && v <= 600) { targetKg = v; refresh(); }
-      });
-      el.addEventListener('click', (e) => {
-        const step = e.target.closest('[data-plate-step]');
-        if (step) {
-          targetKg = Math.max(0, Math.round((targetKg + Number(step.dataset.plateStep)) * 100) / 100);
-          haptic();
-          refresh();
-          return;
-        }
-        const bar = e.target.closest('[data-plate-bar]');
-        if (bar) {
-          barKg = Number(bar.dataset.plateBar);
-          saveCfg();
-          haptic();
-          refresh();
-          return;
-        }
-        const av = e.target.closest('[data-plate-avail]');
-        if (av) {
-          const val = Number(av.dataset.plateAvail);
-          if (availSet.has(val) && availSet.size > 1) availSet.delete(val);
-          else availSet.add(val);
-          saveCfg();
-          haptic();
-          refresh();
-        }
-      });
-    }
-  });
-}
-
-Actions['plate-calc'] = (el) => {
-  const { entry } = entryCtx(el);
-  openPlateCalculatorSheet(entry ? firstEntryWeight(entry) : 60);
-};
 
 function openRecapStudio(session) {
   if (!session) return;
@@ -11595,7 +11444,7 @@ function openRecapStudio(session) {
     className: 'layer--tall',
     body: html`
       <div class="recap-sheet">
-        <div class="recap-styles" role="group" aria-label="Kartenstil">
+        <div class="recap-styles" role="group" aria-label="Kartenstil" style="--seg-n:${RECAP_STYLES.length};--seg-i:0">
           ${RECAP_STYLES.map((st) => html`<button type="button" class="${cls('recap-style-btn', st.id === style && 'is-active')}" data-recap-style="${st.id}">${st.label}</button>`)}
         </div>
         <div class="recap-preview-wrap">
@@ -11611,6 +11460,9 @@ function openRecapStudio(session) {
         const sb = e.target.closest('[data-recap-style]');
         if (sb) {
           style = sb.dataset.recapStyle;
+          const idx = Math.max(0, RECAP_STYLES.findIndex((st) => st.id === style));
+          const seg = el.querySelector('.recap-styles');
+          if (seg) seg.style.setProperty('--seg-i', String(idx));
           el.querySelectorAll('[data-recap-style]').forEach((b) => b.classList.toggle('is-active', b.dataset.recapStyle === style));
           draw();
           haptic();
@@ -11871,7 +11723,7 @@ if (window.__IRONLOG_TEST__ && typeof window.__IRONLOG_TEST__ === 'object') {
     finishDraft, calendarMonth, upsertSession,
     html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion,
     normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros,
-    calcPlates, calcProgressionHint, detectSetPR, computeMuscleHeatmap
+    detectSetPR, computeMuscleHeatmap
   });
 } else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();

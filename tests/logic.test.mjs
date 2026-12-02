@@ -1262,7 +1262,7 @@ describe('Gewichtsziele und Prognose (3.4)', () => {
   });
 
   test('Changelog nennt die aktuelle Version zuerst', () => {
-    assert.equal(`${app.CHANGELOG[0].v}-ernaehrung`, app.APP_BUILD);
+    assert.ok(app.APP_BUILD.startsWith(`${app.CHANGELOG[0].v}-`));
     assert.ok(app.CHANGELOG.every((c) => /^\d+\.\d+\.\d+$/.test(c.v) && app.isValidIso(c.date) && c.items.length));
   });
 });
