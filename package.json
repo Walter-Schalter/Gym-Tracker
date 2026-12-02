@@ -1,0 +1,15 @@
+{
+  "name": "ironlog",
+  "version": "3.2.0",
+  "private": true,
+  "description": "IRONLOG – Training & Ernährung (PWA, eine HTML-Datei). Die App selbst braucht keinen Build; package.json dient nur den Tests.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/logic.test.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "test:all": "npm test && npm run test:e2e"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
