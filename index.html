@@ -62,6 +62,7 @@
       --accent: #3ddc97;
       --accent-press: #2fc584;
       --on-accent: #03140d;
+      --accent-rgb: 61, 220, 151;
       --accent-tint: rgba(61, 220, 151, 0.12);
       --accent-tint-2: rgba(61, 220, 151, 0.22);
       --accent-line: rgba(61, 220, 151, 0.45);
@@ -741,7 +742,7 @@
     .ex-card { scroll-margin-top: calc(var(--sat) + 76px); transition: border-color var(--t-med) ease, background-color var(--t-med) ease; }
     .ex-card[data-enter] { animation: card-in var(--t-slow) var(--ease-out) both; }
     @keyframes card-in { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: none; } }
-    .ex-card.is-done { border-color: var(--accent-line); background: linear-gradient(180deg, rgba(61, 220, 151, 0.07), rgba(61, 220, 151, 0) 110px), var(--surface); }
+    .ex-card.is-done { border-color: var(--accent-line); background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.07), rgba(var(--accent-rgb), 0) 110px), var(--surface); }
 
     .ex-head { display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 0; }
     .ex-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 12px 4px 10px 16px; border-radius: var(--r-md); }
@@ -1049,6 +1050,10 @@
     /* ---------- Daten ------------------------------------------------------------------ */
     .data-section { display: flex; flex-direction: column; gap: 8px; }
     .data-section > .hint { padding: 0 4px; }
+    .row--accent { flex-wrap: wrap; row-gap: 10px; }
+    .row--accent .row-end { flex: 1 0 100%; }
+    .accent-select { width: 100%; }
+    .accent-select .input { min-height: 44px; padding: 0 38px 0 14px; font-size: 1rem; font-weight: 650; }
     .file-row { position: relative; cursor: pointer; }
     .file-row input[type="file"] { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 1rem; }
     .app-foot { padding: 10px 4px 0; color: var(--ink-3); font-size: 0.75rem; text-align: center; line-height: 1.7; }
@@ -1734,6 +1739,97 @@
   <script>
   (() => {
     'use strict';
+
+    /* ---------- Akzentfarben (Themes) ------------------------------------------ */
+    const ACCENT_LS_KEY = 'ironlog_accent';
+    const DEFAULT_ACCENT_COLOR = 'green';
+    const ACCENT_THEMES = {
+      green: {
+        label: 'Grün (Standard)',
+        accent: '#3ddc97',
+        press: '#2fc584',
+        onAccent: '#03140d',
+        rgb: '61, 220, 151',
+        fill: 'linear-gradient(180deg, #5aeab0 0%, #33cf8d 100%)',
+        bar: 'linear-gradient(90deg, #33cf8d, #7cf0c2)'
+      },
+      blue: {
+        label: 'Blau',
+        accent: '#3b82f6',
+        press: '#2563eb',
+        onAccent: '#041024',
+        rgb: '59, 130, 246',
+        fill: 'linear-gradient(180deg, #60a5fa 0%, #2563eb 100%)',
+        bar: 'linear-gradient(90deg, #2563eb, #60a5fa)'
+      },
+      purple: {
+        label: 'Lila',
+        accent: '#a855f7',
+        press: '#9333ea',
+        onAccent: '#140524',
+        rgb: '168, 85, 247',
+        fill: 'linear-gradient(180deg, #c084fc 0%, #9333ea 100%)',
+        bar: 'linear-gradient(90deg, #9333ea, #c084fc)'
+      },
+      red: {
+        label: 'Rot',
+        accent: '#ef4444',
+        press: '#dc2626',
+        onAccent: '#1f0404',
+        rgb: '239, 68, 68',
+        fill: 'linear-gradient(180deg, #f87171 0%, #dc2626 100%)',
+        bar: 'linear-gradient(90deg, #dc2626, #f87171)'
+      },
+      yellow: {
+        label: 'Gelb',
+        accent: '#eab308',
+        press: '#ca8a04',
+        onAccent: '#1c1400',
+        rgb: '234, 179, 8',
+        fill: 'linear-gradient(180deg, #facc15 0%, #ca8a04 100%)',
+        bar: 'linear-gradient(90deg, #ca8a04, #facc15)'
+      },
+      orange: {
+        label: 'Orange',
+        accent: '#f97316',
+        press: '#ea580c',
+        onAccent: '#1f0a00',
+        rgb: '249, 115, 22',
+        fill: 'linear-gradient(180deg, #fb923c 0%, #ea580c 100%)',
+        bar: 'linear-gradient(90deg, #ea580c, #fb923c)'
+      }
+    };
+
+    function readStoredAccent() {
+      try {
+        const key = localStorage.getItem(ACCENT_LS_KEY);
+        if (key && Object.prototype.hasOwnProperty.call(ACCENT_THEMES, key)) return key;
+      } catch (_) {}
+      return DEFAULT_ACCENT_COLOR;
+    }
+
+    function applyAccentTheme(key) {
+      const safeKey = Object.prototype.hasOwnProperty.call(ACCENT_THEMES, key) ? key : DEFAULT_ACCENT_COLOR;
+      const t = ACCENT_THEMES[safeKey];
+      const root = document.documentElement && document.documentElement.style;
+      if (root && typeof root.setProperty === 'function') {
+        root.setProperty('--accent', t.accent);
+        root.setProperty('--accent-press', t.press);
+        root.setProperty('--on-accent', t.onAccent);
+        root.setProperty('--accent-rgb', t.rgb);
+        root.setProperty('--accent-tint', `rgba(${t.rgb}, 0.12)`);
+        root.setProperty('--accent-tint-2', `rgba(${t.rgb}, 0.22)`);
+        root.setProperty('--accent-line', `rgba(${t.rgb}, 0.45)`);
+        root.setProperty('--accent-fill', t.fill);
+        root.setProperty('--accent-glow', `0 10px 24px -12px rgba(${t.rgb}, 0.75)`);
+        root.setProperty('--accent-bar', t.bar);
+      }
+      return safeKey;
+    }
+
+    // Gespeicherte Akzentfarbe sofort beim Initialisieren anwenden (kein grünes Aufblitzen beim Start)
+    const INITIAL_ACCENT = applyAccentTheme(readStoredAccent());
+
     /* ==========================================================================
        00 · HILFSFUNKTIONEN
        DOM-Helfer, sicheres HTML-Templating, Datum/Zahl-Formatierung, DOM-Morphing
@@ -2537,6 +2633,7 @@
       sessions: [],
       drafts: {},                 // nur Entwürfe mit echten Eingaben: { "<datum>_<splitId>": draft }
       volumeTargets: { ...DEFAULT_VOLUME_TARGETS },
+      accentColor: INITIAL_ACCENT,
       draft: null,                // aktuell im Training-Tab geöffneter Entwurf
       lastBackupAt: null,
       preUpdate: null,            // { takenAt, counts } – Sicherung des Standes vor dem Update auf Version 2
@@ -2840,7 +2937,7 @@
       await Storage.init();
       Storage.syncRev();      // ab hier gilt: was andere Fenster später schreiben, fällt als „geändert“ auf
 
-      const [exercises, machines, splits, sessions, initialized, draftsMap, savedTargets, lastBackupAt, savedDraft, appVersion, preUpdate] = await Promise.all([
+      const [exercises, machines, splits, sessions, initialized, draftsMap, savedTargets, lastBackupAt, savedDraft, appVersion, preUpdate, savedAccent] = await Promise.all([
         Storage.getAll('exercises'),
         Storage.getAll('machines'),
         Storage.getAll('splits'),
@@ -2851,7 +2948,8 @@
         Storage.getMeta('lastBackupAt'),
         Storage.getMeta('activeDraft'),
         Storage.getMeta('appVersion'),
-        Storage.getMeta('preUpdateSnapshot')
+        Storage.getMeta('preUpdateSnapshot'),
+        Storage.getMeta('accentColor')
       ]);
 
       const hasAnyData = exercises.length > 0 || machines.length > 0 || splits.length > 0 || sessions.length > 0;
@@ -2955,6 +3053,12 @@
         if (repairs.machines.length) Storage.bg(Storage.putMany('machines', repairs.machines));
         if (!initialized) Storage.bg(Storage.setMeta('initialized', true));
       }
+
+      const activeAccent = Object.prototype.hasOwnProperty.call(ACCENT_THEMES, savedAccent)
+        ? savedAccent
+        : readStoredAccent();
+      S.accentColor = applyAccentTheme(activeAccent);
+      try { localStorage.setItem(ACCENT_LS_KEY, S.accentColor); } catch (_) {}
 
       S.lastBackupAt = Number.isFinite(lastBackupAt) ? lastBackupAt : null;
       sortSessions();
@@ -8302,6 +8406,27 @@
       }
 
       return html`
+        <section class="data-section" aria-labelledby="sec-appearance">
+          <h2 class="section-title" id="sec-appearance">Darstellung</h2>
+          <div class="group">
+            <label class="row row--accent" for="accent-color-select">
+              <span class="row-icon row-icon--accent">${icon('sliders')}</span>
+              <span class="row-text">
+                <span class="row-title">Akzentfarbe</span>
+                <span class="row-sub">Farbe für aktive Elemente und Fortschritt</span>
+              </span>
+              <span class="row-end">
+                <span class="select-wrap accent-select">
+                  <select class="input" id="accent-color-select" data-change="accent-color" aria-label="Akzentfarbe">
+                    ${Object.entries(ACCENT_THEMES).map(([key, theme]) => html`<option value="${key}" ${key === S.accentColor ? raw('selected') : ''}>${theme.label}</option>`)}
+                  </select>
+                  ${icon('chevron-down', 'select-chevron')}
+                </span>
+              </span>
+            </label>
+          </div>
+        </section>
+
         <section class="data-section" aria-labelledby="sec-backup">
           <h2 class="section-title" id="sec-backup">Backup</h2>
           ${backupOld ? html`
@@ -8789,6 +8914,13 @@
       toast(`Backup geladen · ${plural(c.sessions, 'Eintrag', 'Einträge')}`, { type: 'success' });
       return true;
     }
+
+    Changes['accent-color'] = (el) => {
+      const key = applyAccentTheme(el.value);
+      S.accentColor = key;
+      try { localStorage.setItem(ACCENT_LS_KEY, key); } catch (_) {}
+      Storage.bg(Storage.setMeta('accentColor', key));
+    };
 
     Changes['backup-file'] = (el) => {
       const file = el.files && el.files[0];
