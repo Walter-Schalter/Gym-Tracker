@@ -761,7 +761,7 @@ describe('Sicherheit & Robustheit', () => {
   test('index.html ist vollständig (der Service Worker cacht nur komplette Seiten)', () => {
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
     assert.ok(html.trimEnd().endsWith('</html>'));
-    assert.equal((html.match(/<script>/g) || []).length, 1);
+    assert.equal((html.match(/<script type="module" src="\.\/js\/app\.js"><\/script>/g) || []).length, 1);
   });
 });
 

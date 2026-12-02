@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.json': 'application/json' };
 
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -683,6 +683,54 @@ function ean13Modules(code) {
     if (cam) await cam.close();
   }
 }
+
+await check('IRONLOG 4.0: Muskel-Heatmap, Scheibenrechner, Recap-Studio, Vorlagen & Matcher', async (p) => {
+  await open(p);
+  await putMeta(p, [
+    ['seenChangelogV2', true],
+    ['nutriFoods', [
+      { id: 'f1', name: 'Magerquark', per100: { kcal: 67, protein: 12, carbs: 4, fat: 0.3 } },
+      { id: 'f2', name: 'Haferflocken', per100: { kcal: 370, protein: 13.5, carbs: 58, fat: 7 } }
+    ]],
+    ['nutriGoals', [{ from: '2026-01-01', kcal: 2400, protein: 160 }]],
+    ['bodyWeights', [{ id: 'w1', date: '2026-11-20', kg: 82.0 }]]
+  ]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+
+  // 1) Training: Satz abhaken -> Einheit abschließen -> Recap-Studio öffnen
+  await p.click('.tab[data-tab="workout"]');
+  await trainingDay(p);
+  await p.locator('.set-row input[data-field="weight"]').first().fill('80');
+  await p.locator('.set-row input[data-field="reps"]').first().fill('8');
+  await p.locator('.set-check').first().click(); await p.waitForTimeout(250);
+  await p.click('[data-act="finish"]'); await p.waitForTimeout(350);
+  const choice = top(p).locator('[data-choice="all"]');
+  if (await choice.count()) { await choice.click(); await p.waitForTimeout(400); }
+  await p.locator('[data-act="open-recap"]').click(); await p.waitForTimeout(300);
+  assert.equal(await top(p).locator('#recap-canvas').count(), 1);
+  await top(p).locator('[data-act="layer-close"]').first().click(); await p.waitForTimeout(250);
+
+  // 2) Statistik -> Übersicht (Konsistenz & Symmetrie) -> Muskel-Heatmap
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
+  assert.match(await p.locator('#telem-title').innerText(), /Konsistenz & Symmetrie/);
+  await p.locator('[data-act="goto-heatmap"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('.hm-svg').count(), 2);
+  await p.locator('.hm-chip[data-muscle="Rücken"]').click(); await p.waitForTimeout(200);
+  assert.match(await p.locator('.hm-detail-head h3').innerText(), /Rücken/);
+
+  // 3) Ernährung: Vorlagen & Restbudget-Matcher
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(250);
+  await p.locator('[data-act="nutri-matcher"]').click(); await p.waitForTimeout(300);
+  assert.ok(await top(p).locator('.matcher-card').count() >= 1);
+  await top(p).locator('[data-match-idx="0"]').click(); await p.waitForTimeout(300);
+  assert.ok(await p.locator('.nrow').count() >= 1);
+
+  // 4) Daten: Scheibenrechner
+  await p.click('.tab[data-tab="data"]'); await p.waitForTimeout(200);
+  await p.locator('[data-act="plate-calc"]').click(); await p.waitForTimeout(250);
+  assert.equal(await top(p).locator('.barbell-svg').count(), 1);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+});
 
 await browser.close();
 server.close();

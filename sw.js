@@ -1,4 +1,4 @@
-/* IRONLOG · Service Worker · Build 3.5.1-ernaehrung
+/* IRONLOG · Service Worker · Build 4.0.0-ernaehrung
    ----------------------------------------------------------------------------
    Aufgabe: Die App startet auch ohne Netz (Studio-Keller) und aktualisiert
    sich selbst, sobald eine neue index.html auf dem Server liegt.
@@ -26,7 +26,7 @@
    ---------------------------------------------------------------------------- */
 'use strict';
 
-const BUILD = '3.5.1-ernaehrung';
+const BUILD = '4.0.0-ernaehrung';
 const SW_MARK = 'IRONLOG · Service Worker';
 const SCOPE = self.registration.scope;                       // z. B. https://name.github.io/gym/
 const CACHE = 'ironlog-app:' + new URL(SCOPE).pathname;      // je Installationsort ein eigener Cache
@@ -35,9 +35,30 @@ const BUILD_HEADER = 'X-Ironlog-Build';
 const FOREIGN_CONFIRM_MS = 12 * 60 * 1000;                   // länger als die Cache-Zeit von GitHub Pages (10 min)
 /** Merkzettel im eigenen Cache: „unter dieser Adresse wurde eine andere Seite gesehen – seit wann?“ */
 const foreignNoteKey = (key) => SCOPE + '__ironlog-sw__/foreign?page=' + encodeURIComponent(key);
-const ASSETS = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
-  'vendor/zxing-browser.min.js']                               // Barcode-Erkennung ohne BarcodeDetector (iPhone) – auch offline
-  .map((path) => new URL(path, SCOPE).href);
+const ASSETS = [
+  'manifest.webmanifest',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/icon-maskable-512.png',
+  'icons/apple-touch-icon.png',
+  'vendor/zxing-browser.min.js',
+  'css/theme.css',
+  'css/base.css',
+  'css/views.css',
+  'css/telemetry.css',
+  'js/constants.js',
+  'js/utils.js',
+  'js/storage.js',
+  'js/workout-math.js',
+  'js/charts.js',
+  'js/plates.js',
+  'js/progression.js',
+  'js/heatmap.js',
+  'js/recap.js',
+  'js/macro-matcher.js',
+  'js/ui-motion.js',
+  'js/app.js'
+].map((path) => new URL(path, SCOPE).href);
 
 const bare = (url) => url.split(/[?#]/)[0];
 
