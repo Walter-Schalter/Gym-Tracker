@@ -2,21 +2,75 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
-## 4.0.2 – 02.12.2026
-- **Quiet Luxury Redesign:** Echte OLED-Tiefe mit feinen eloxierten 1px-Top-Light-Haarlinien und abgestimmten Surface-Tönen über alle 9 Farbschemata.
-- **Typografie & Satz-Tabelle:** Präzise Neo-Grotesk-Telemetrie mit durchgehenden `tabular-nums`, aufgeräumten Übungskarten, edlen Focus-States und sanften Check-Animationen.
-- **Physik & Harmonie:** Gleitende Active-Pill in Tab-Leiste und Segmented Controls, weiche Fortschrittsring-Animation, Backdrop-Blur-Sheets mit Feder-Physik sowie harmonisierte Statistik- und Ernährungsansichten.
+## 3.8.2 – 02.12.2026
+Unabhängige Prüfung (Oberfläche, iPhone, Offline) – bestätigte Funde behoben. Keine Sicherheitslücke, kein Datenverlust gefunden.
+- **Scanner:** Wurde er genau beim Umschalten auf die Makrokamera des iPhones geschlossen, blieb die zweite Kamera an.
+  Jetzt wird jede geöffnete Kamera beendet.
+- **Recap teilen/sichern:** Ein Export zur Zeit – ein Doppeltipp öffnet kein zweites Teilen-Menü und lädt nichts
+  zusätzlich herunter. Lässt Safari das Teilen nicht zu, zeigt IRONLOG das fertige Bild (gedrückt halten → „In Fotos
+  sichern“) statt eines stillen Downloads mit falscher Erfolgsmeldung. Android-App ohne Brücke und iPhone ohne
+  Bild-Teilen: „Recap als Bild anzeigen“ statt eines Downloads, der dort nichts bewirkt. Fehlermeldungen der
+  Android-App werden nicht mehr doppelt vorangestellt („Speichern fehlgeschlagen: Speichern fehlgeschlagen …“).
+- **Recap-Karte:** kein Recap für Einheiten nur mit Aufwärmsätzen; ohne Energie-Wert heißt die Kachel „Übungen“ statt
+  „Energie“; bei langen Übungsnamen wird der Name gekürzt, nicht der Bestwert.
+- **Darstellung:** 320 pt Breite – „Bearbeiten“ passt im Verlauf, „Ober-/Unterschenkel“ wird an der Wortfuge getrennt;
+  „Nochmal eintragen“ in Ernährung wird nicht mehr vom haftenden Hauptknopf angeschnitten.
+- **Tests:** Scanner-Test hält sich an `E2E_ONLY`; neue Browser-Tests für Doppeltipp, verweigertes Teilen, Android-App
+  ohne Brücke, Kamera beim Schließen während des Umschaltens, Einheit nur mit Aufwärmsätzen.
+- Bewusst unverändert: Die Online-Suche in „Eintragen“ fragt Open Food Facts nach kurzer Tipp-Pause automatisch an
+  (seit 2.3.0, wie bei Yazio).
 
-## 4.0.1 – 02.12.2026
-- **Cleanup:** Scheibenrechner und Progressions-Hinweise („Nächstes Ziel“) entfernt; Live-PR-Erkennung & -Animation, Muskel-Heatmap, Konsistenz & Symmetrie, Workout-Recap und Ernährungs-Power-Ups bleiben erhalten.
+## 3.8.1 – 02.12.2026
+Unabhängige Prüfung (Logik und Daten) – bestätigte Funde behoben:
+- **Datenverlust behoben:** Beim Bearbeiten eines Check-ins mit Unterarm/Unterschenkel links/rechts stand der Schalter
+  „links/rechts“ auf aus, und die Seitenwerte gingen beim Speichern verloren (seit 3.6.0). Jetzt bleibt alles erhalten,
+  was das Formular nicht zeigt – außer der Schalter wird bewusst umgelegt. Ein neuer Check-in übernimmt links/rechts
+  auch von Unterarm/Unterschenkel.
+- **Zielgewicht:** Ein neues Ziel auf der anderen Seite des aktuellen Gewichts (z. B. erst zunehmen auf 80, bei 76 kg
+  dann Ziel 74) galt sofort als erreicht. Jetzt beginnt die Zählung beim aktuellen Gewicht neu.
+- **Trend und Prognose bei Wiegepausen:** Die Glättung ordnet jeden Mittelwert dem Zeitpunkt zu, für den er steht.
+  Vorher waren Rate und Prognose nach Pausen verzerrt (Beispiel: „ca. 1 Woche“ statt 2 Wochen).
+- **Bestwerte:** dieselbe Übung zweimal in einer Einheit gibt nur einen Bestwert (am Satz und im Recap); Abhaken in
+  anderer Reihenfolge feiert dieselbe Leistung nicht doppelt; eine neue Höchstlast erscheint auch im Recap („neue
+  Höchstlast“); bei kleinen Lasten (z. B. 4 kg × 13 nach 4 kg × 12) zählt eine Wiederholung mehr; zwei Einheiten am
+  selben Tag: die frühere behält ihren Bestwert.
+- **Recap:** Top-Übungen sind bei mehr als fünf Übungen die mit den meisten Arbeitssätzen; bei ungespeicherten
+  Änderungen ist der Knopf „Recap-Karte“ gesperrt („Recap nach dem Speichern“), weil die Karte die gespeicherte
+  Fassung zeigt.
+- „Alles zurücksetzen“ löscht auch das Zielgewicht sofort. Hinweistexte der Prognose passen zum Stand
+  („Prognose ab 10 Tagen“, „über die letzten 12 Tage stabil“).
+- Noch offen (bewusst): Wird ein Gerät nachträglich von Pin auf kg umgestellt, vergleicht die Bestwert-Erkennung
+  die alten Pin-Zahlen mit kg.
 
-## 4.0.0 – 02.12.2026
-- **Modulare ES-Architektur:** Sauber getrennte CSS-Ebenen (`css/theme.css`, `base.css`, `views.css`, `telemetry.css`) und ES-Module (`js/*.js`) mit vollständiger Offline-Precache-Liste in `sw.js`.
-- **OLED-Telemetrie & Motion-System:** Subtile Rim-Kontraste, dynamischer `--accent`-Glow in allen 9 Farbschemata, animierte Zahlen-Counter und Live-PR-Schockwelle beim Abhaken neuer Bestwerte.
-- **Interaktive SVG-Muskel-Heatmap:** Vorder- und Rückansicht unter **Statistik › Körper** mit Wochen- und 4-Wochen-Volumen sowie Detail-Ansicht pro Muskelgruppe.
-- **Progression & Scheibenrechner:** Intelligente Hinweise zum nächsten e1RM-Rekord direkt in jeder Übungskarte plus Hantelscheiben-Rechner (`kg`) mit SVG-Darstellung.
-- **Shareable Workout-Recap & Symmetrie:** PNG-Telemetrie-Karten (1080×1350) nach Abschluss oder im Verlauf sowie 12-Wochen-Konsistenz und Push/Pull- bzw. Ober-/Unterkörper-Balance.
-- **Ernährung Power-Ups:** 1-Tipp-Mahlzeiten-Vorlagen und Restbudget-Makro-Matcher unter **Ernährung**.
+## 3.8.0 – 02.12.2026
+- **Bestwerte live im Training:** Wird ein Satz abgehakt, der die bisherige Bestleistung an diesem Gerät schlägt,
+  erscheint unter dem Satz eine Marke: „Gewichts-PR · 70 kg“ (mehr Last als je zuvor) oder „e1RM-PR · 84 kg“
+  (höhere geschätzte Maximalkraft). Dazu Druckwelle und schwebende Marke am Haken, Vibration und eine kurze Meldung
+  mit dem alten Bestwert. Übernommen aus „GymTracker“ (IRONLOG 4.0).
+- Verglichen wird mit allen früheren Einheiten (beim Nachtragen: bis zu deren Datum) und mit den Sätzen davor in
+  derselben Übung – wer denselben Satz wiederholt, bekommt keine zweite Marke. Ohne Vorgeschichte gibt es keinen
+  Bestwert; Aufwärmsätze zählen nicht.
+- „Gewichts-PR“ zeigt die Last des Satzes (nicht das hochgerechnete e1RM). Pin-Geräte: „Stufen-PR · Pin 8“ bzw.
+  „Bestwert · Pin 7 × 12“, weil ein e1RM in Pin-Stufen nichts aussagt.
+- Bei „Bewegung reduzieren“ entfällt die Animation, die Marke bleibt. Reine Anzeige – gespeichert wird nichts Neues.
+
+## 3.7.0 – 02.12.2026
+- **Workout-Recap:** jede gespeicherte Einheit als Bild (1080 × 1350) in drei Stilen – OLED Carbon, Nebula Glow,
+  Telemetrie. Auf der Karte: Arbeitssätze, Tonnage, Dauer, Energie, neue Bestwerte (e1RM gegenüber allen früheren
+  Einheiten), Muskelgruppen nach Arbeitssätzen und die Top-Übungen. Übernommen aus „GymTracker“ (IRONLOG 4.0).
+- Erreichbar nach dem Abschließen im Training („Recap-Karte“) und im Verlauf an jeder Einheit („Recap“).
+- **Speichern:** auf iPhone und Android über das Teilen-Menü (dort „Bild sichern“ oder direkt verschicken), am Rechner
+  als PNG-Download, in der Android-App über „Speichern unter“. Die Karte entsteht komplett auf dem Gerät.
+- Die Karte übernimmt die Akzentfarbe des gewählten Farbschemas; bei hellen Schemata wird sie für den dunklen Grund
+  aufgehellt. Lange Namen werden mit „…“ gekürzt.
+- Verlauf: „Löschen“ ist bei Einheiten jetzt ein Symbol, damit Bearbeiten · Recap · Löschen auch auf kleinen iPhones
+  nebeneinander passen.
+
+## 3.6.0 – 02.12.2026
+- **Neue Umfänge:** Unterarm und Unterschenkel im Check-in – wie Oberarm und Oberschenkel entspannt und angespannt,
+  für beide Seiten zusammen oder links/rechts getrennt. Erscheinen in „Aktuelle Maße“, im Check-in-Verlauf und im Backup.
+- **Figur:** Unterarme und Unterschenkel werden nach den Maßen gezeichnet (je Seite), beschriftet und als eigene
+  Farbzonen eingeordnet (angespannt − entspannt). Ohne diese Maße sieht die Figur aus wie bisher.
 
 ## 3.5.1 – 02.12.2026
 - Drei weitere Farbschemata aus „ironlog-test“: Rot, Gelb und Orange (Grün, Blau und Lila gab es bereits als Graphit,
