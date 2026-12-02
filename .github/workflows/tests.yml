@@ -1,0 +1,43 @@
+# Prüft IRONLOG bei jedem Hochladen (Push) und jedem Pull Request automatisch.
+# 1) Logik-Tests ohne Browser (node --test) – Training, Timer, Backup, Ernährung, Körper, Import
+# 2) Browser-Tests in echtem Chrome: Start, Fokus beim Tippen, Skip, Netto-Analyse, Backup-Export
+name: Tests
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  logik:
+    name: Logik-Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Tests ausführen
+        run: npm test
+
+  browser:
+    name: Browser-Tests (Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: logik
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Playwright und Chromium installieren
+        run: |
+          npm i --no-save playwright@1
+          npx playwright install --with-deps chromium
+      - name: Browser-Tests ausführen
+        run: npm run test:e2e
