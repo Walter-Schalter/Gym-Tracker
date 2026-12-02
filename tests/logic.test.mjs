@@ -761,7 +761,7 @@ describe('Sicherheit & Robustheit', () => {
   test('index.html ist vollständig (der Service Worker cacht nur komplette Seiten)', () => {
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
     assert.ok(html.trimEnd().endsWith('</html>'));
-    assert.equal((html.match(/<script type="module" src="\.\/js\/app\.js"><\/script>/g) || []).length, 1);
+    assert.equal((html.match(/<script>/g) || []).length, 1);
   });
 });
 
@@ -1262,8 +1262,73 @@ describe('Gewichtsziele und Prognose (3.4)', () => {
   });
 
   test('Changelog nennt die aktuelle Version zuerst', () => {
-    assert.ok(app.APP_BUILD.startsWith(`${app.CHANGELOG[0].v}-`));
+    assert.equal(`${app.CHANGELOG[0].v}-ernaehrung`, app.APP_BUILD);
     assert.ok(app.CHANGELOG.every((c) => /^\d+\.\d+\.\d+$/.test(c.v) && app.isValidIso(c.date) && c.items.length));
+  });
+});
+
+describe('Unterarm und Unterschenkel (3.6)', () => {
+  const base = { neck: 42, shoulders_r: 121, chest_r: 113, waist_r: 102, hip_r: 109, armL_r: 38.5, armL_t: 41, armR_r: 38.1, armR_t: 40.3, thighL_r: 65.5, thighL_t: 66.4, thighR_r: 65.4, thighR_t: 66.5 };
+  const profile = { heightCm: 182, sex: 'm' };
+  const model = (m, first = null) => app.bodyFigureModel(app.normWeightList([...(first ? [{ id: 'a', date: '2026-10-20', kg: 99, m: first }] : []), { id: 'b', date: '2026-11-25', kg: 98, m }]), profile);
+
+  test('Felder wie bei Oberarm/Oberschenkel: zusammen oder links/rechts, entspannt und angespannt', () => {
+    const keys = app.BODY_KEYS.map((f) => f.key);
+    for (const b of ['forearm', 'calf']) for (const sd of ['', 'L', 'R']) for (const s of ['r', 't']) assert.ok(keys.includes(`${b}${sd}_${s}`), `${b}${sd}_${s}`);
+    same(app.BODY_KEYS.find((f) => f.key === 'forearmL_t'), { key: 'forearmL_t', label: 'Unterarm links angespannt', short: 'Unterarm links', state: 'angespannt' });
+    assert.equal(app.BODY_KEYS.find((f) => f.key === 'calf_r').label, 'Unterschenkel entspannt');
+    // Reihenfolge: Unterarm direkt nach Oberarm, Unterschenkel nach Oberschenkel
+    assert.ok(keys.indexOf('armR_t') < keys.indexOf('forearm_r') && keys.indexOf('forearmR_t') < keys.indexOf('thigh_r') && keys.indexOf('thighR_t') < keys.indexOf('calf_r'));
+  });
+  test('Check-in speichert die neuen Umfänge und rundet auf 0,1 cm; Unsinn fällt weg', () => {
+    const w = app.normWeight({ id: 'x', date: '2026-11-25', m: { forearmL_r: '31,04', forearmL_t: 32.8, calfR_r: 40.5, calfR_t: 5, calf_x: 40 } });
+    same(w.m, { forearmL_r: 31, forearmL_t: 32.8, calfR_r: 40.5 });
+  });
+  test('ohne die neuen Maße bleibt die Figur exakt wie bisher (Unterarm = 0,82 × Oberarm, Unterschenkel = 0,66 × Oberschenkel)', () => {
+    const plain = model(base);
+    assert.equal(plain.parts.forearm.measured, false);
+    near(plain.sides.forearm.L.draw, 38.5 * 0.82, 1e-9);
+    near(plain.sides.calf.R.draw, 65.4 * 0.66, 1e-9);
+    const same1 = model({ ...base, forearmL_r: 38.5 * 0.82, forearmR_r: 38.1 * 0.82, calfL_r: 65.5 * 0.66, calfR_r: 65.4 * 0.66 });
+    const g0 = app.bodyFigureGeometry(plain);
+    const g1 = app.bodyFigureGeometry(same1);
+    near(g1.widths.calfL, g0.widths.calfL, 0.01);
+    near(g1.widths.forearmR, g0.widths.forearmR, 0.01);
+  });
+  test('die Figur folgt den Maßen: kräftigerer Unterschenkel bzw. Unterarm wird breiter gezeichnet, je Seite getrennt', () => {
+    const g0 = app.bodyFigureGeometry(model(base));
+    const g1 = app.bodyFigureGeometry(model({ ...base, calfL_r: 48, calfR_r: 40, forearmL_r: 36, forearmR_r: 30 }));
+    assert.ok(g1.widths.calfL > g0.widths.calfL && g1.widths.calfL > g1.widths.calfR);
+    assert.ok(g1.widths.forearmL > g0.widths.forearmL && g1.widths.forearmL > g1.widths.forearmR);
+    assert.notEqual(g1.body, g0.body);
+    assert.notEqual(g1.armL, g0.armL);
+    near(g1.widths.calfL, 48 / Math.PI / 2, 1e-9);
+    for (const id of ['forearmL', 'forearmR', 'calfL', 'calfR']) assert.ok(g1.zones[id] && g1.zones[id].h > 0, `Farbzone ${id}`);
+    assert.ok(g1.anchors.forearm && g1.anchors.calf, 'Andockpunkte für die Beschriftung');
+    assert.ok(g1.zones.calfL.y > g1.zones.thighL.y + g1.zones.thighL.h, 'Unterschenkel-Zone liegt unter dem Oberschenkel (Knie bleibt frei)');
+  });
+  test('Farbzonen: angespannt − entspannt, je Seite; ohne angespannten Wert keine Einschätzung', () => {
+    const z = app.bodyFigureZones(model({ ...base, forearmL_r: 31, forearmL_t: 32.8, forearmR_r: 31.5, forearmR_t: 32.4, calfL_r: 41, calfL_t: 42.6, calfR_r: 40.5, calfR_t: 41 }));
+    assert.equal(z.forearmL, 'mus-high');     // +1,8 cm
+    assert.equal(z.forearmR, 'mus-mid');      // +0,9 cm
+    assert.equal(z.calfL, 'mus-high');        // +1,6 cm
+    assert.equal(z.calfR, 'mus-low');         // +0,5 cm
+    const none = app.bodyFigureZones(model({ ...base, forearm_r: 31, calf_r: 41 }));
+    same([none.forearmL, none.forearmR, none.calfL, none.calfR], ['none', 'none', 'none', 'none']);
+    const both = app.bodyFigureZones(model({ ...base, forearm_r: 31, forearm_t: 32, calf_r: 41, calf_t: 42.8 }));
+    same([both.forearmL, both.forearmR, both.calfL, both.calfR], ['mus-mid', 'mus-mid', 'mus-high', 'mus-high']);
+  });
+  test('Veränderung seit dem ersten Check-in je Seite; Zunahme zählt als Muskel', () => {
+    const m = model({ ...base, forearmL_r: 31, forearmR_r: 31.5, calfL_r: 41, calfR_r: 40.5 }, { forearmL_r: 30.2, forearmR_r: 30.5, calfL_r: 40, calfR_r: 40.2 });
+    near(m.sides.forearm.L.delta, 0.8); near(m.sides.forearm.R.delta, 1); near(m.sides.calf.L.delta, 1); near(m.sides.calf.R.delta, 0.3);
+    assert.equal(m.sides.calf.sided, true);
+    assert.equal(m.changed, true);
+    assert.equal(m.parts.calf.label, 'Unterschenkel');
+  });
+  test('Backup: neue Umfänge bleiben erhalten', () => {
+    const bk = JSON.stringify({ app: 'IRONLOG_GYM_TRACKER', version: app.BACKUP_VERSION, data: { exercises: [{ id: 'e', name: 'x' }], machines: [], splits: [{ id: 'sp1', order: 1, name: 'Push', items: [] }], sessions: [],
+      nutrition: { foods: [], entries: [], goals: [], weights: [{ id: 'bw1', date: '2026-11-25', kg: 98, m: { forearmL_r: 31, forearmL_t: 32.8, calf_r: 41, calf_t: 42.5 } }] } } });
+    same(app.parseBackup(bk).data.nutrition.weights[0].m, { forearmL_r: 31, forearmL_t: 32.8, calf_r: 41, calf_t: 42.5 });
   });
 });
 
@@ -1281,5 +1346,361 @@ describe('Backup in Teilen (Android-App ohne Datei-Speicherung)', () => {
   test('echte Fehler bleiben Fehler', () => {
     assert.equal(app.parseBackup('{"app":').ok, false);
     assert.throws(() => app.parseJsonLenient('{kaputt'));
+  });
+});
+
+describe('Workout-Recap (3.7)', () => {
+  const S = (id, date, sets, extra = {}) => app.normSession({ id, date, splitName: 'Push', entries: [{ exerciseId: 'ex1', machineId: 'm1', sets }], ...extra });
+  beforeEach(() => {
+    app.S.machines = [{ id: 'm1', exerciseId: 'ex1', name: 'Langhantel', unit: 'kg' }, { id: 'm2', exerciseId: 'ex2', name: 'Turm', unit: 'pin' }];
+    app.S.exercises = [{ id: 'ex1', name: 'Bankdrücken', category: 'Brust' }, { id: 'ex2', name: 'Trizepsdrücken', category: 'Trizeps' }];
+    setSessions([
+      S('a', '2026-11-20', [{ weight: 40, reps: 10, type: 'warmup', completed: true }, { weight: 80, reps: 8, completed: true }, { weight: 80, reps: 6, completed: true }]),
+      S('b', '2026-11-27', [{ weight: 82.5, reps: 8, completed: true }])
+    ]);
+  });
+
+  test('drei Stile', () => {
+    same(app.RECAP_STYLES.map((s) => s.id), ['oled', 'glow', 'grid']);
+  });
+  test('Bestwerte einer Übung: e1RM, Maximalgewicht, Satzvolumen; Aufwärmsätze zählen nicht', () => {
+    const r = app.exerciseRecords(app.S.sessions, 'ex1', 'm1');
+    near(r.bestE1rm, 82.5 * 36 / 29, 1e-6);
+    assert.equal(r.bestWeight, 82.5);
+    assert.equal(r.bestSetVolume, 660);
+    assert.equal(r.bestDate, '2026-11-27');
+    assert.equal(r.count, 2);
+    const ohneB = app.exerciseRecords(app.S.sessions, 'ex1', 'm1', 'b');
+    assert.equal(ohneB.bestWeight, 80);
+    assert.equal(ohneB.count, 1);
+    assert.equal(app.exerciseRecords(app.S.sessions, 'ex1', 'anderes-geraet').count, 0);
+  });
+  test('neuer Bestwert gegenüber früheren Einheiten, mit Zuwachs', () => {
+    const prs = app.sessionPRs(app.S.sessions, app.S.sessions.find((x) => x.id === 'b'));
+    assert.equal(prs.length, 1);
+    same({ w: prs[0].weight, r: prs[0].reps, e: prs[0].e1rm, d: prs[0].deltaE1rm }, { w: 82.5, r: 8, e: 102.4, d: 3.1 });
+  });
+  test('ohne Vorgeschichte kein Bestwert; spätere Einheiten zählen nicht mit', () => {
+    same(app.sessionPRs(app.S.sessions, app.S.sessions.find((x) => x.id === 'a')), []);
+    // nachgetragene Einheit zwischen a und b: besser als a, die spätere, schwerere Einheit b ändert daran nichts
+    const mid = S('m', '2026-11-24', [{ weight: 81, reps: 8, completed: true }]);
+    setSessions([...app.S.sessions, mid]);
+    assert.equal(app.sessionPRs(app.S.sessions, mid).length, 1);
+  });
+  test('gleiche Leistung und Rundungsrauschen (≤ 0,15 kg e1RM) sind kein e1RM-Bestwert', () => {
+    const gleich = S('c', '2026-11-28', [{ weight: 82.5, reps: 8, completed: true }]);
+    const knapp = S('d', '2026-11-29', [{ weight: 82.6, reps: 8, completed: true }]);
+    const klar = S('e', '2026-11-30', [{ weight: 83, reps: 8, completed: true }]);
+    const all = [...app.S.sessions, gleich];
+    same(app.sessionPRs(all, gleich), []);
+    same(app.sessionPRs(all, knapp).map((x) => x.kind), ['weight']);   // kein e1RM-Bestwert, aber 82,6 kg ist eine neue Höchstlast
+    assert.equal(app.sessionPRs(all, klar).length, 1);
+  });
+  test('Pausentag: keine Bestwerte', () => {
+    same(app.sessionPRs(app.S.sessions, session('2026-11-29', { rest: true })), []);
+  });
+  test('Recap-Daten: Kennzahlen, Muskelgruppen, Top-Übungen', () => {
+    const sess = app.normSession({ id: 'r', date: '2026-11-30', splitName: 'Tag 1 – Push', duration: 2700, entries: [
+      { exerciseId: 'ex1', machineId: 'm1', sets: [
+        { weight: 40, reps: 10, type: 'warmup', completed: true },
+        ...Array.from({ length: 6 }, () => ({ weight: 80, reps: 8, completed: true }))] },
+      { exerciseId: 'ex2', machineId: 'm2', sets: [{ weight: 12, reps: 12, completed: true }] }] });
+    const d = app.buildRecapData({ session: sess, sessions: [...app.S.sessions, sess], exercises: app.S.exercises, machines: app.S.machines, kcal: 310.4 });
+    assert.equal(d.splitTitle, 'Push');
+    assert.match(d.dateLabel, /30\. November 2026/);
+    assert.equal(d.durationLabel, '45 Min.');
+    assert.equal(d.sets, 7);
+    assert.equal(d.exercises, 2);
+    assert.equal(d.volumeKg, 6 * 640);                    // Pin-Sätze zählen nicht zur Tonnage
+    assert.equal(d.kcal, 310);
+    same(d.muscles, [{ name: 'Brust', sets: 6 }, { name: 'Trizeps', sets: 1 }]);
+    same(d.topExercises.map((t) => [t.name, t.sets, t.bestLabel]), [['Bankdrücken', 6, '80 kg × 8'], ['Trizepsdrücken', 1, '12 Pin × 12']]);
+    same(d.prs, []);                                      // 80 × 8 liegt unter dem Bestwert aus b
+  });
+  test('Recap-Daten: Bestwert mit Übungsname; unbekannte Übung und fehlende Dauer bleiben lesbar', () => {
+    const b = app.S.sessions.find((x) => x.id === 'b');
+    const d = app.buildRecapData({ session: b, sessions: app.S.sessions, exercises: app.S.exercises, machines: app.S.machines });
+    assert.equal(d.prs[0].name, 'Bankdrücken');
+    assert.equal(d.durationLabel, '–');
+    assert.equal(d.kcal, 0);
+    const fremd = app.buildRecapData({ session: b, sessions: [b], exercises: [], machines: [] });
+    assert.equal(fremd.muscles[0].name, 'Sonstiges');
+    assert.ok(fremd.topExercises[0].name.length > 0);
+  });
+  test('höchstens fünf Muskelgruppen und fünf Top-Übungen', () => {
+    const exs = Array.from({ length: 7 }, (_, i) => ({ id: `x${i}`, name: `Übung ${i}`, category: `Gruppe ${i}` }));
+    const sess = app.normSession({ id: 'v', date: '2026-11-30', splitName: 'Ganzkörper', entries: exs.map((e, i) => ({ exerciseId: e.id, machineId: `mx${i}`, unit: 'kg', sets: Array.from({ length: i + 1 }, () => ({ weight: 20, reps: 10, completed: true })) })) });
+    const d = app.buildRecapData({ session: sess, sessions: [sess], exercises: exs, machines: [] });
+    assert.equal(d.muscles.length, 5);
+    assert.equal(d.muscles[0].name, 'Gruppe 6');          // die meisten Sätze zuerst
+    assert.equal(d.topExercises.length, 5);
+    assert.equal(d.sets, 28);
+  });
+  test('Akzent der Karte: dunkle Schemata unverändert, helle werden für schwarzen Grund aufgehellt', () => {
+    const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const contrast = (hex) => (lum(hex) + 0.05) / (lum('#040507') + 0.05);
+    assert.equal(app.recapAccent('#3ddc97'), '#3ddc97');
+    assert.equal(app.recapAccent(' 3DDC97 '), '#3ddc97');
+    assert.equal(app.recapAccent('kaputt'), '#3ddc97');
+    assert.equal(app.recapAccent(''), '#3ddc97');
+    // die Akzentfarben aller neun Farbschemata, direkt aus dem Stylesheet gelesen
+    const accents = [...readFileSync(new URL('../index.html', import.meta.url), 'utf8').matchAll(/^\s+--accent:\s*(#[0-9a-f]{6});/gim)].map((m) => m[1]);
+    assert.equal(accents.length, app.THEMES.length);
+    for (const hex of accents) {
+      const out = app.recapAccent(hex);
+      assert.match(out, /^#[0-9a-f]{6}$/);
+      assert.ok(contrast(out) >= 5.9, `${hex} → ${out}: Kontrast ${contrast(out).toFixed(2)}`);
+      if (contrast(hex) >= 6) assert.equal(out, hex, 'ausreichend helle Akzente bleiben unverändert');
+    }
+    const papier = app.recapAccent('#07684a');
+    assert.notEqual(papier, '#07684a');
+    assert.ok(contrast(papier) >= 5.9);
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(papier.slice(i, i + 2), 16));
+    assert.ok(g > r && g > b, 'Farbton bleibt grün');
+  });
+});
+
+describe('Bestwerte live am Satz (3.8)', () => {
+  const S = (id, date, sets) => app.normSession({ id, date, splitName: 'Push', entries: [{ exerciseId: 'ex1', machineId: 'm1', sets }] });
+  const set = (weight, reps, extra = {}) => ({ weight, reps, completed: true, type: 'normal', ...extra });
+  beforeEach(() => {
+    app.S.machines = [{ id: 'm1', exerciseId: 'ex1', name: 'Langhantel', unit: 'kg' }];
+    app.S.exercises = [{ id: 'ex1', name: 'Bankdrücken', category: 'Brust' }];
+    setSessions([
+      S('a', '2026-11-20', [set(40, 10, { type: 'warmup' }), set(60, 8), set(65, 3)]),      // e1RM 74,5 · Höchstlast 65
+      S('z', '2026-12-10', [set(100, 5)])                                                   // liegt nach „heute“
+    ]);
+  });
+  const check = (s, opt = {}) => app.detectSetPR({ sessions: app.S.sessions, exerciseId: 'ex1', machineId: 'm1', set: s, untilDate: TODAY, ...opt });
+
+  test('mehr geschätzte Maximalkraft bei gleicher oder weniger Last: e1RM-PR', () => {
+    const pr = check(set(63, 10));
+    same([pr.isPR, pr.isE1rmPR, pr.isWeightPR, pr.e1rm, pr.prevBestE1rm, pr.deltaE1rm], [true, true, false, 84, 74.5, 9.5]);
+    assert.equal(app.prChipLabel(pr, 'kg'), 'e1RM-PR · 84 kg');
+  });
+  test('mehr Last als je zuvor: Gewichts-PR mit der Last des Satzes – auch wenn das e1RM nicht steigt', () => {
+    const pr = check(set(70, 1));
+    same([pr.isPR, pr.isE1rmPR, pr.isWeightPR, pr.weight, pr.prevBestWeight], [true, false, true, 70, 65]);
+    assert.equal(app.prChipLabel(pr, 'kg'), 'Gewichts-PR · 70 kg');
+    const beides = check(set(70, 5));
+    same([beides.isE1rmPR, beides.isWeightPR], [true, true]);
+    assert.equal(app.prChipLabel(beides, 'kg'), 'Gewichts-PR · 70 kg');
+  });
+  test('gleiche Leistung, Rundungsrauschen, Aufwärmsatz, leerer Satz: kein Bestwert', () => {
+    assert.equal(check(set(60, 8)).isPR, false);
+    assert.equal(check(set(65, 3)).isPR, false);
+    assert.equal(check(set(60.1, 8)).isPR, false);                    // +0,12 kg e1RM, keine höhere Höchstlast
+    assert.equal(check(set(120, 5, { type: 'warmup' })).isPR, false);
+    assert.equal(check(set(0, 10)).isPR, false);
+    assert.equal(check(set(80, 0)).isPR, false);
+    assert.equal(check(null).isPR, false);
+    assert.equal(app.prChipLabel(check(set(60, 8)), 'kg'), '');
+  });
+  test('ohne Vorgeschichte (erste Einheit, anderes Gerät) kein Bestwert', () => {
+    const neu = app.detectSetPR({ sessions: app.S.sessions, exerciseId: 'ex1', machineId: 'anderes', set: set(200, 5), untilDate: TODAY });
+    same([neu.isPR, neu.firstBaseline], [false, true]);
+    assert.equal(app.detectSetPR({ sessions: [], exerciseId: 'ex1', machineId: 'm1', set: set(200, 5) }).isPR, false);
+  });
+  test('spätere Einheiten zählen beim Nachtragen nicht; ohne Datumsgrenze schon', () => {
+    assert.equal(check(set(80, 5)).isPR, true);
+    assert.equal(check(set(80, 5), { untilDate: null }).isPR, false);          // 100 × 5 vom 10.12. ist besser
+    assert.equal(app.exerciseRecords(app.S.sessions, 'ex1', 'm1', null, TODAY).bestWeight, 65);
+    assert.equal(app.exerciseRecords(app.S.sessions, 'ex1', 'm1').bestWeight, 100);
+  });
+  test('bearbeitete Einheit tritt nicht gegen sich selbst an', () => {
+    const alt = S('b', '2026-11-27', [set(70, 8)]);
+    setSessions([...app.S.sessions, alt]);
+    assert.equal(check(alt.entries[0].sets[0]).isPR, false);
+    assert.equal(check(alt.entries[0].sets[0], { excludeSessionId: 'b' }).isPR, true);
+  });
+  test('Sätze davor in derselben Übung heben die Messlatte – nur abgehakte', () => {
+    const s1 = set(63, 10);
+    const s2 = set(63, 10);
+    const s3 = set(70, 5);
+    assert.equal(check(s2, { earlierSets: [s1] }).isPR, false, 'Wiederholung desselben Satzes');
+    const drop = check(s3, { earlierSets: [s1, s2] });
+    same([drop.isPR, drop.isE1rmPR, drop.isWeightPR], [true, false, true]);                 // e1RM 78,75 < 84, aber Höchstlast
+    assert.equal(check(s2, { earlierSets: [{ ...s1, completed: false }] }).isPR, true, 'offene Sätze zählen nicht');
+    assert.equal(check(s2, { earlierSets: [s2] }).isPR, true, 'der Satz selbst zählt nicht gegen sich');
+    assert.equal(check(set(64, 10), { earlierSets: [set(100, 10, { type: 'warmup' })] }).isPR, true, 'Aufwärmsätze heben nichts');
+  });
+  test('Eingaben im laufenden Training sind Text mit Komma („62,5“) – zählen wie Zahlen', () => {
+    const pr = check({ weight: '62,5', reps: '8', completed: true, type: 'normal', partials: 0 });
+    same([pr.isPR, pr.isE1rmPR, pr.isWeightPR, pr.weight, pr.reps, pr.e1rm], [true, true, false, 62.5, 8, 77.6]);
+    assert.equal(app.prChipLabel(pr, 'kg'), 'e1RM-PR · 77,6 kg');
+    assert.equal(app.prChipLabel(check({ weight: '67,5', reps: '2', completed: true, type: 'normal' }), 'kg'), 'Gewichts-PR · 67,5 kg');
+    const zwei = check({ weight: '62,5', reps: '8', completed: true, type: 'normal' }, { earlierSets: [{ weight: '62,5', reps: '8', completed: true, type: 'normal' }] });
+    assert.equal(zwei.isPR, false);
+    assert.equal(check({ weight: 'abc', reps: '8', completed: true, type: 'normal' }).isPR, false);
+  });
+  test('Partials zählen wie im übrigen e1RM', () => {
+    const ohne = check(set(60, 8));
+    const mit = check(set(60, 8, { partials: 4 }));
+    assert.equal(ohne.isPR, false);
+    assert.equal(mit.isPR, app.calcE1RM(60, 8, 4) > 74.5 + 0.15);
+  });
+  test('Pin-Geräte: Stufe bzw. Satz statt hochgerechnetem Maximum', () => {
+    assert.equal(app.prChipLabel(check(set(70, 5)), 'pin'), 'Stufen-PR · Pin 70');
+    assert.equal(app.prChipLabel(check(set(60, 12)), 'pin'), 'Bestwert · Pin 60 × 12');
+    assert.equal(app.prChipLabel(null, 'kg'), '');
+  });
+  test('Recap bleibt unverändert: exerciseRecords ohne Datumsgrenze wie bisher', () => {
+    const r = app.exerciseRecords(app.S.sessions, 'ex1', 'm1', 'z');
+    same([r.bestWeight, r.count], [65, 1]);
+  });
+});
+
+describe('Unabhängige Prüfung 3.8 – behobene Funde', () => {
+  const W = (date, kg) => ({ id: `w-${date}`, date, kg });
+  const set = (weight, reps, extra = {}) => ({ weight, reps, completed: true, type: 'normal', ...extra });
+  const sess = (id, date, entries, extra = {}) => app.normSession({ id, date, splitName: 'Push', entries: entries.map(([exerciseId, machineId, sets]) => ({ exerciseId, machineId, sets })), ...extra });
+  beforeEach(() => {
+    app.S.machines = [{ id: 'm1', exerciseId: 'ex1', name: 'Langhantel', unit: 'kg' }];
+    app.S.exercises = [{ id: 'ex1', name: 'Bankdrücken', category: 'Brust' }];
+    app.S.draft = null;
+  });
+
+  test('Check-in: links/rechts wird auch an Unterarm und Unterschenkel erkannt', () => {
+    assert.equal(app.hasSidedMeasures({ forearmL_r: 31, waist_r: 85 }), true);
+    assert.equal(app.hasSidedMeasures({ calfR_t: 41 }), true);
+    assert.equal(app.hasSidedMeasures({ armL_r: 38 }), true);
+    assert.equal(app.hasSidedMeasures({ thighR_r: 60 }), true);
+    assert.equal(app.hasSidedMeasures({ forearm_r: 31, calf_t: 41, arm_r: 38, waist_r: 85 }), false);
+    assert.equal(app.hasSidedMeasures(null), false);
+  });
+
+  test('Zielgewicht auf die andere Seite des aktuellen Gewichts: Zählung beginnt neu, nichts gilt sofort als erreicht', () => {
+    // Aufbau 70 → 80, inzwischen 76; neues Ziel 74 (jetzt abnehmen)
+    const up = [W('2026-11-01', 70), W('2026-11-10', 73), W('2026-11-20', 76)];
+    const g1 = app.withWeightTarget({ target: { kg: 80, setAt: '2026-11-01', startKg: 70, startDate: '2026-11-01' }, milestones: [] }, 74, up, TODAY);
+    same(g1.target, { kg: 74, setAt: TODAY, startKg: 76, startDate: TODAY });
+    const s1 = app.weightGoalStatus(g1, up, TODAY);
+    same([s1.dir, s1.reached], [-1, false]);
+    // Diät 90 → 80, inzwischen 85; neues Ziel 87
+    const down = [W('2026-11-01', 90), W('2026-11-10', 87), W('2026-11-20', 85)];
+    const g2 = app.withWeightTarget({ target: { kg: 80, setAt: '2026-11-01', startKg: 90, startDate: '2026-11-01' }, milestones: [] }, 87, down, TODAY);
+    same(g2.target, { kg: 87, setAt: TODAY, startKg: 85, startDate: TODAY });
+    same([app.weightGoalStatus(g2, down, TODAY).dir, app.weightGoalStatus(g2, down, TODAY).reached], [1, false]);
+    // weiter weg in derselben Richtung: Start bleibt
+    const g3 = app.withWeightTarget({ target: { kg: 80, setAt: '2026-11-01', startKg: 90, startDate: '2026-11-01' }, milestones: [] }, 82, down, TODAY);
+    same(g3.target, { kg: 82, setAt: '2026-11-01', startKg: 90, startDate: '2026-11-01' });
+  });
+
+  test('kleine Lasten: eine Wiederholung mehr ist ein Bestwert, Rauschen bei großen Lasten weiterhin nicht', () => {
+    const hist = (w, r) => [sess('a', '2026-11-20', [['ex1', 'm1', [set(w, r)]]])];
+    const pr = (w0, r0, w, r) => app.detectSetPR({ sessions: hist(w0, r0), exerciseId: 'ex1', machineId: 'm1', set: set(w, r) }).isPR;
+    assert.equal(pr(4, 12, 4, 13), true);
+    assert.equal(pr(3, 10, 3, 11), true);
+    assert.equal(pr(2.5, 15, 2.5, 16), true);
+    assert.equal(pr(4, 12, 4, 12), false);
+    assert.equal(pr(60, 8, 60.1, 8), true);                  // neue Höchstlast …
+    assert.equal(app.detectSetPR({ sessions: hist(60, 8), exerciseId: 'ex1', machineId: 'm1', set: set(60.1, 8) }).isE1rmPR, false);   // … aber kein e1RM-Bestwert
+    assert.equal(app.e1rmBeats(5.733, 5.6), true);
+    assert.equal(app.e1rmBeats(74.6, 74.5), false);
+    assert.equal(app.e1rmBeats(74.66, 74.5), true);
+    assert.equal(app.e1rmBeats(5.6, 5.6), false);
+    const s2 = sess('b', '2026-11-27', [['ex1', 'm1', [set(4, 13)]]]);
+    assert.equal(app.sessionPRs([...hist(4, 12), s2], s2).length, 1);
+  });
+
+  test('dieselbe Übung zweimal in einer Einheit: ein Bestwert, nicht zwei – im Recap und am Satz', () => {
+    const a = sess('a', '2026-11-20', [['ex1', 'm1', [set(60, 8)]]]);
+    const b = sess('b', '2026-11-27', [['ex1', 'm1', [set(60, 10)]], ['ex1', 'm1', [set(60, 10)]]]);
+    const prs = app.sessionPRs([a, b], b);
+    assert.equal(prs.length, 1);
+    same([prs[0].kind, prs[0].weight, prs[0].reps], ['e1rm', 60, 10]);
+    assert.equal(app.buildRecapData({ session: b, sessions: [a, b], exercises: app.S.exercises, machines: app.S.machines }).prs.length, 1);
+    // laufende Einheit: der zweite Eintrag sieht die Sätze des ersten
+    setSessions([a]);
+    const e1 = { entryId: 'e1', exerciseId: 'ex1', machineId: 'm1', sets: [set('60', '10')] };
+    const e2 = { entryId: 'e2', exerciseId: 'ex1', machineId: 'm1', sets: [set('60', '10')] };
+    const other = { entryId: 'e3', exerciseId: 'ex2', machineId: 'm9', sets: [set('200', '10')] };
+    app.S.draft = { date: TODAY, editingSessionId: null, entries: [e1, other, e2] };
+    same(app.draftSiblingSets(e1), []);
+    assert.equal(app.draftSiblingSets(e2).length, 1);
+    assert.equal(app.setRecordCheck(app.draftRecords(e1), e1.sets[0], app.draftSiblingSets(e1)).isPR, true);
+    assert.equal(app.setRecordCheck(app.draftRecords(e2), e2.sets[0], app.draftSiblingSets(e2)).isPR, false);
+  });
+
+  test('Abhaken in beliebiger Reihenfolge: gefeiert wird dieselbe Leistung nur einmal', () => {
+    setSessions([sess('a', '2026-11-20', [['ex1', 'm1', [set(60, 8)]]])]);
+    const s1 = set('60', '10', { completed: false });
+    const s2 = set('60', '10');
+    const e = { entryId: 'e1', exerciseId: 'ex1', machineId: 'm1', sets: [s1, s2] };
+    app.S.draft = { date: TODAY, editingSessionId: null, entries: [e] };
+    assert.equal(app.setRecordCheck(app.draftRecords(e), s2, app.draftSiblingSets(e, true)).isPR, true, 'Satz 2 zuerst abgehakt');
+    s1.completed = true;
+    assert.equal(app.setRecordCheck(app.draftRecords(e), s1, app.draftSiblingSets(e, true)).isPR, false, 'Satz 1 danach: schon geschafft');
+    const s3 = set('65', '10');
+    e.sets.push(s3);
+    assert.equal(app.setRecordCheck(app.draftRecords(e), s3, app.draftSiblingSets(e, true)).isPR, true, 'mehr ist wieder ein Bestwert');
+  });
+
+  test('neue Höchstlast erscheint auch im Recap (wie die Marke am Satz)', () => {
+    const a = sess('a', '2026-11-20', [['ex1', 'm1', [set(60, 8), set(65, 3)]]]);
+    const b = sess('b', '2026-11-27', [['ex1', 'm1', [set(70, 1)]]]);
+    const prs = app.sessionPRs([a, b], b);
+    same(prs.map((x) => [x.kind, x.weight, x.reps, x.prevBestWeight]), [['weight', 70, 1, 65]]);
+    const beides = sess('c', '2026-11-28', [['ex1', 'm1', [set(72.5, 5)]]]);
+    same(app.sessionPRs([a, b, beides], beides).map((x) => x.kind), ['e1rm']);          // e1RM geht vor, keine Doppelnennung
+  });
+
+  test('zwei Einheiten am selben Tag: die frühere behält ihren Bestwert', () => {
+    const alt = sess('a', '2026-11-20', [['ex1', 'm1', [set(75, 8)]]]);
+    const am = sess('am', '2026-11-27', [['ex1', 'm1', [set(80, 8)]]], { timestamp: 1000 });
+    const pm = sess('pm', '2026-11-27', [['ex1', 'm1', [set(85, 8)]]], { timestamp: 2000 });
+    assert.equal(app.sessionPRs([alt, am, pm], am).length, 1);
+    assert.equal(app.sessionPRs([alt, am, pm], pm).length, 1);
+    // Bearbeiten der Morgen-Einheit: die Abend-Einheit zählt nicht mit
+    setSessions([alt, am, pm]);
+    const e = { entryId: 'e1', exerciseId: 'ex1', machineId: 'm1', sets: [set('80', '8')] };
+    app.S.draft = { date: '2026-11-27', editingSessionId: 'am', entries: [e] };
+    assert.equal(app.draftRecords(e).bestWeight, 75);
+    app.S.draft = { date: '2026-11-27', editingSessionId: 'pm', entries: [e] };
+    assert.equal(app.draftRecords(e).bestWeight, 80);
+    app.S.draft = { date: '2026-11-27', editingSessionId: null, entries: [e] };      // dritte, neue Einheit am selben Tag
+    assert.equal(app.draftRecords(e).bestWeight, 85);
+  });
+
+  test('Recap: bei mehr als fünf Übungen die mit den meisten Arbeitssätzen, in der Reihenfolge der Einheit', () => {
+    const exs = Array.from({ length: 6 }, (_, i) => ({ id: `x${i}`, name: `Übung ${i}`, category: 'Brust' }));
+    const s = app.normSession({ id: 'v', date: TODAY, splitName: 'Ganzkörper', entries: exs.map((e, i) => ({ exerciseId: e.id, machineId: `mx${i}`, unit: 'kg',
+      sets: Array.from({ length: i === 5 ? 6 : (i === 0 ? 2 : 1) }, () => set(i === 5 ? 200 : 10, 10)) })) });
+    const d = app.buildRecapData({ session: s, sessions: [s], exercises: exs, machines: [] });
+    const names = d.topExercises.map((t) => t.name);
+    assert.equal(names.length, 5);
+    assert.ok(names.includes('Übung 5'), 'die Übung mit 6 Sätzen fehlt nicht');
+    assert.equal(names[0], 'Übung 0');
+    assert.equal(names[4], 'Übung 5');
+    same(Object.keys(d.topExercises[0]).sort(), ['bestLabel', 'name', 'sets', 'unit']);
+  });
+
+  test('Trend bei unregelmäßigem Wiegen: Rate und Trendgewicht stimmen auf einer Geraden exakt', () => {
+    const line = (offsets) => app.normWeightList(offsets.map((o, i) => ({ id: `w${i}`, date: app.addDays(TODAY, -o), kg: 88 + (0.5 / 7) * o })));   // −0,5 kg/Woche, heute 88,0
+    for (const offsets of [[27, 26, 25, 24, 0], [27, 26, 25, 2, 1, 0], [25, 24, 23, 22, 21, 20, 19, 0], [27, 20, 19, 11, 3, 0]]) {
+      const tr = app.weightTrend(line(offsets), TODAY);
+      assert.equal(tr.ok, true, `${offsets}`);
+      near(tr.ratePerWeek, -0.5, 0.002, `Rate bei ${offsets}: ${tr.ratePerWeek}`);
+      near(tr.trendKg, 88, 0.01, `Trendgewicht bei ${offsets}: ${tr.trendKg}`);
+      tr.smoothed.forEach((p, i) => near(p.kg, 88 + (0.5 / 7) * offsets[i], 0.01));
+      const fc = app.weightForecast(tr, 87, -1);
+      near(fc.days.mid, 14, 0.8, `Prognose bei ${offsets}: ${fc.days && fc.days.mid}`);
+    }
+  });
+
+  test('Hinweise der Prognose passen zum Stand', () => {
+    const few = app.forecastHint({ status: 'few' }, { n: 7, spanDays: 6 });
+    assert.match(few.short, /ab 10 Tagen/);
+    assert.match(app.forecastHint({ status: 'few' }, { n: 2, spanDays: 3 }).short, /ab 5 Check-ins/);
+    const stall = app.forecastHint({ status: 'stall' }, { n: 6, spanDays: 12, ratePerWeek: 0.01 });
+    assert.match(stall.long, /über die letzten 12 Tage/);
+    assert.doesNotMatch(stall.long, /vier Wochen/);
+  });
+
+  test('„Alles zurücksetzen“ nimmt auch das Zielgewicht mit', async () => {
+    app.Nutri.weightGoals = app.normWeightGoals({ target: { kg: 80, setAt: TODAY, startKg: 90, startDate: TODAY }, milestones: [{ id: 'a', kg: 85 }] });
+    await app.factoryReset();
+    same(app.Nutri.weightGoals, { target: null, milestones: [] });
+    assert.equal(app.S.sessions.length, 0);
   });
 });
