@@ -797,7 +797,12 @@ async function seedLastWeek(p) {
 /** Zweite Übung des Push-Tags (drei Sätze – klappt nicht nach zwei Sätzen zu), aufgeklappt. */
 async function secondEntry(p) {
   await p.click('.tab[data-tab="workout"]');
-  await trainingDay(p);
+  await p.waitForTimeout(200);
+  const pushChip = p.locator('#view-workout [data-act="pick-split"]', { hasText: 'Push' }).first();
+  if ((await pushChip.getAttribute('aria-pressed')) !== 'true') {
+    await pushChip.click();
+    await p.waitForTimeout(400);
+  }
   const card = p.locator('#view-workout [id^="entry-"]').nth(1);
   if (!(await card.locator('.set-row input[data-field="weight"]').first().isVisible().catch(() => false))) { await card.locator('[data-act="toggle-entry"]').first().click(); await p.waitForTimeout(400); }
   await card.scrollIntoViewIfNeeded();
