@@ -16,11 +16,13 @@ import { APP_BUILD, APP_VERSION, INITIAL_EXERCISES, INITIAL_MACHINES } from '../
 import {
   detectSetPR,
   sessionPRs,
+  e1rmBeats,
+  calcE1RM,
   calcMuscleSymmetry,
   calcConsistencyTelemetry
 } from '../js/workout-math.js';
 import { computeMuscleHeatmap, renderHeatmapSvg, inferSubRegion } from '../js/heatmap.js';
-import { buildRecapData } from '../js/recap.js';
+import { buildRecapData, recapAccent } from '../js/recap.js';
 import { normTemplateList, templateTotals, matchRemainingMacros } from '../js/macro-matcher.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -46,8 +48,8 @@ describe('PWA Offline & Architektur-Integrität', () => {
 
     assert.ok(sw.includes(`const BUILD = '${APP_BUILD}'`));
     assert.ok(html.includes(`<meta name="ironlog-build" content="${APP_BUILD}">`));
-    assert.equal(APP_VERSION, '4.0.2');
-    assert.equal(APP_BUILD, '4.0.2-luxury');
+    assert.equal(APP_VERSION, '4.1.0');
+    assert.equal(APP_BUILD, '4.1.0-luxury');
   });
 
   test('Leitplanke: Kein Satzpausen- / Rest-Timer eingebaut', () => {
@@ -255,5 +257,93 @@ describe('Mahlzeiten-Vorlagen & Restbudget-Makro-Matcher', () => {
     assert.ok(matches.every((m) => m.kcal <= 420 * 1.12));
     assert.ok(matches.some((m) => m.kind === 'combo' || m.kind === 'single'));
     assert.deepEqual(matchRemainingMacros({ remainingKcal: 10, remainingProtein: 1, foods }), []);
+  });
+});
+
+describe('Bestwerte und Recap – Korrekturen aus der Prüfung (4.1)', () => {
+  const set = (weight, reps, extra = {}) => ({ weight, reps, completed: true, type: 'normal', partials: 0, ...extra });
+  const sess = (id, date, sets, extra = {}) => ({ id, date, timestamp: 0, splitName: 'Montag – Push', isRestDay: false, entries: [{ exerciseId: 'ex1', machineId: 'm1', sets }], ...extra });
+  const hist = [sess('a', '2026-11-20', [set(40, 10, { type: 'warmup' }), set(60, 8), set(65, 3)])];   // e1RM 74,5 · Höchstlast 65
+  const pr = (s, opt = {}) => detectSetPR({ sessions: hist, exerciseId: 'ex1', machineId: 'm1', set: s, ...opt });
+
+  test('Eingaben im laufenden Training sind Text mit Komma („62,5“) – werden wie Zahlen gelesen', () => {
+    const r = pr({ weight: '62,5', reps: '8', completed: true, type: 'normal', partials: 0 });
+    assert.deepEqual([r.isPR, r.isE1rmPR, r.isWeightPR, r.weight, r.reps, r.e1rm], [true, true, false, 62.5, 8, 77.6]);
+    const heavy = pr({ weight: '67,5', reps: '2', completed: true, type: 'normal' });
+    assert.deepEqual([heavy.isPR, heavy.isWeightPR, heavy.weight], [true, true, 67.5]);
+    assert.equal(pr({ weight: 'abc', reps: '8', completed: true, type: 'normal' }).isPR, false);
+  });
+
+  test('dieselbe Leistung zählt nur einmal: frühere Sätze derselben Übung heben die Messlatte', () => {
+    const s1 = set('63', '10');
+    const s2 = set('63', '10');
+    assert.equal(pr(s1).isPR, true);
+    assert.equal(pr(s2, { earlierSets: [s1] }).isPR, false, 'Wiederholung desselben Satzes');
+    const drop = pr(set('70', '5'), { earlierSets: [s1, s2] });
+    assert.deepEqual([drop.isPR, drop.isE1rmPR, drop.isWeightPR], [true, false, true]);
+    assert.equal(pr(s2, { earlierSets: [{ ...s1, completed: false }] }).isPR, true, 'offene Sätze zählen nicht');
+    assert.equal(pr(s2, { earlierSets: [s2] }).isPR, true, 'der Satz selbst zählt nicht gegen sich');
+    assert.equal(pr(set(64, 10), { earlierSets: [set(100, 10, { type: 'warmup' })] }).isPR, true, 'Aufwärmsätze heben nichts');
+  });
+
+  test('kleine Lasten: eine Wiederholung mehr ist ein Bestwert; Rauschen bei großen Lasten nicht', () => {
+    const one = (w0, r0, w, r) => detectSetPR({ sessions: [sess('h', '2026-11-20', [set(w0, r0)])], exerciseId: 'ex1', machineId: 'm1', set: set(w, r) }).isPR;
+    assert.equal(one(4, 12, 4, 13), true);
+    assert.equal(one(3, 10, 3, 11), true);
+    assert.equal(one(2.5, 15, 2.5, 16), true);
+    assert.equal(one(4, 12, 4, 12), false);
+    assert.equal(e1rmBeats(74.6, 74.5), false);
+    assert.equal(e1rmBeats(74.66, 74.5), true);
+    assert.equal(e1rmBeats(5.733, 5.6), true);
+  });
+
+  test('Nachtragen und Bearbeiten: spätere Einheiten zählen nicht, am selben Tag nur vorher gespeicherte', () => {
+    const all = [...hist, sess('z', '2026-12-10', [set(100, 5)])];
+    assert.equal(detectSetPR({ sessions: all, exerciseId: 'ex1', machineId: 'm1', set: set(80, 5), untilDate: '2026-11-30' }).isPR, true);
+    assert.equal(detectSetPR({ sessions: all, exerciseId: 'ex1', machineId: 'm1', set: set(80, 5) }).isPR, false);
+    const am = sess('am', '2026-11-27', [set(80, 8)], { timestamp: 1000 });
+    const pm = sess('pm', '2026-11-27', [set(85, 8)], { timestamp: 2000 });
+    const day = [...hist, am, pm];
+    assert.equal(detectSetPR({ sessions: day, exerciseId: 'ex1', machineId: 'm1', set: set(80, 8), excludeSessionId: 'am', untilDate: '2026-11-27', untilTs: 1000 }).isPR, true);
+    assert.equal(sessionPRs(day, am).length, 1, 'die Morgen-Einheit behält ihren Bestwert');
+    assert.equal(sessionPRs(day, pm).length, 1);
+  });
+
+  test('Recap: dieselbe Übung zweimal = ein Bestwert; neue Höchstlast zählt mit', () => {
+    const b = { ...sess('b', '2026-11-27', []), entries: [{ exerciseId: 'ex1', machineId: 'm1', sets: [set(66, 10)] }, { exerciseId: 'ex1', machineId: 'm1', sets: [set(66, 10)] }] };
+    const prs = sessionPRs([...hist, b], b);
+    assert.equal(prs.length, 1);
+    assert.deepEqual([prs[0].kind, prs[0].weight, prs[0].reps], ['e1rm', 66, 10]);
+    const heavy = sess('c', '2026-11-28', [set(70, 1)]);
+    assert.deepEqual(sessionPRs([...hist, heavy], heavy).map((x) => [x.kind, x.weight, x.prevBestWeight]), [['weight', 70, 65]]);
+    const data = buildRecapData({ session: b, sessions: [...hist, b], exercises: [{ id: 'ex1', name: 'Bankdrücken', category: 'Brust' }], machines: [] });
+    assert.equal(data.prs.length, 1);
+  });
+
+  test('Recap: bei mehr als fünf Übungen die mit den meisten Arbeitssätzen, in der Reihenfolge der Einheit', () => {
+    const exs = Array.from({ length: 6 }, (_, i) => ({ id: `x${i}`, name: `Übung ${i}`, category: 'Brust' }));
+    const s = { id: 'v', date: '2026-11-30', splitName: 'Ganzkörper', isRestDay: false, entries: exs.map((e, i) => ({ exerciseId: e.id, machineId: `mx${i}`, unit: 'kg',
+      sets: Array.from({ length: i === 5 ? 6 : (i === 0 ? 2 : 1) }, () => set(i === 5 ? 200 : 10, 10)) })) };
+    const d = buildRecapData({ session: s, sessions: [s], exercises: exs, machines: [] });
+    const names = d.topExercises.map((t) => t.name);
+    assert.equal(names.length, 5);
+    assert.equal(names[0], 'Übung 0');
+    assert.equal(names[4], 'Übung 5');
+    assert.deepEqual(Object.keys(d.topExercises[0]).sort(), ['bestLabel', 'name', 'sets', 'unit']);
+  });
+
+  test('Recap-Akzent: helle Farbschemata werden für die dunkle Karte aufgehellt, Ergebnis immer #rrggbb', () => {
+    const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const contrast = (hex) => (lum(hex) + 0.05) / (lum('#040507') + 0.05);
+    const accents = [...readFileSync(join(root, 'css/theme.css'), 'utf8').matchAll(/^\s+--accent:\s*(#[0-9a-f]{6});/gim)].map((m) => m[1]);
+    assert.equal(accents.length, 9, 'neun Farbschemata');
+    for (const hex of accents) {
+      const out = recapAccent(hex);
+      assert.match(out, /^#[0-9a-f]{6}$/);
+      assert.ok(contrast(out) >= 5.9, `${hex} → ${out}: ${contrast(out).toFixed(2)}`);
+      if (contrast(hex) >= 6) assert.equal(out, hex);
+    }
+    assert.equal(recapAccent(' #3DDC97 '), '#3ddc97');
+    assert.equal(recapAccent('rgb(1,2,3)'), '#3ddc97');
   });
 });
