@@ -513,6 +513,46 @@ button.unit-toggle:active { background: var(--surface-3); transform: scale(0.96)
 .nsum-hint span { flex: 1; }
 .nsum-hint .icon { width: 18px; height: 18px; }
 
+/* Daily Creatine Haken im Tagesstand */
+.ncreatine {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px;
+  padding: 10px 14px; border-radius: var(--r-md);
+  background: var(--surface-2); border: 1px solid var(--line); box-shadow: var(--inset-shadow);
+  text-align: left;
+  transition: background-color var(--t-fast) ease, border-color var(--t-fast) ease, transform var(--t-fast) var(--ease-out);
+}
+.ncreatine:active { transform: scale(0.985); background: var(--surface-3); }
+.ncreatine-ico {
+  flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-sm);
+  background: var(--surface-3); color: var(--ink-3);
+  transition: background-color var(--t-fast) ease, color var(--t-fast) ease;
+}
+.ncreatine-ico .icon { width: 17px; height: 17px; }
+.ncreatine-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ncreatine-title { color: var(--ink); font-size: 0.9375rem; font-weight: 650; line-height: 1.2; }
+.ncreatine-sub { color: var(--ink-3); font-size: 0.75rem; font-weight: 600; line-height: 1.25; transition: color var(--t-fast) ease; }
+.ncreatine-check {
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  border: 1.5px solid var(--field-line); color: var(--on-accent);
+  transition: background-color var(--t-fast) ease, border-color var(--t-fast) ease, transform var(--t-med) var(--ease-spring);
+}
+.ncreatine-check .icon { width: 14px; height: 14px; stroke-width: 2.6; }
+.ncreatine.is-done { background: var(--accent-wash); border-color: var(--accent-line); }
+.ncreatine.is-done:active { background: var(--accent-tint); }
+.ncreatine.is-done .ncreatine-ico { background: var(--accent-tint); color: var(--accent); }
+.ncreatine.is-done .ncreatine-sub { color: var(--accent); }
+.ncreatine.is-done .ncreatine-check {
+  background: var(--accent); border-color: var(--accent);
+  transform: scale(1.04);
+}
+.nlog-creatine {
+  flex: none; display: inline-flex; align-items: center; gap: 3px;
+  padding: 2px 7px; border-radius: var(--r-full);
+  background: var(--accent-tint); color: var(--accent);
+  font-size: 0.6875rem; font-weight: 700; line-height: 1.2;
+}
+.nlog-creatine .icon { width: 11px; height: 11px; color: currentColor; stroke-width: 2.6; flex: none; }
+
 .nactions { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 8px; }
 .nactions .btn { padding-left: 8px; padding-right: 8px; min-width: 0; }
 

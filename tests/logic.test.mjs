@@ -1458,3 +1458,42 @@ describe('Unabhängige Prüfung 4.1 (zweite Runde)', () => {
     assert.deepEqual(pre({}), []);
   });
 });
+
+describe('Daily Creatine Haken', () => {
+  test('Normalisierung filtert ungültige Daten, dedupliziert und sortiert', () => {
+    same(app.normCreatineList(['2026-12-04', 'invalid', '2026-12-01', '2026-12-04', null, 42]), ['2026-12-01', '2026-12-04']);
+    same(app.normCreatineList(null), []);
+  });
+
+  test('Abhaken und Zurücknehmen pro Tag, Backup-Roundtrip und Zurücksetzen', async () => {
+    app.Nutri.loaded = true;
+    app.Nutri.creatine = [];
+    assert.equal(app.Nutri.hasCreatine('2026-12-04'), false);
+    assert.equal(app.Nutri.toggleCreatine('2026-12-04'), true);
+    assert.equal(app.Nutri.hasCreatine('2026-12-04'), true);
+    assert.equal(app.Nutri.hasCreatine('2026-12-03'), false);
+
+    // Backup enthält Creatine-Daten und liest sie sauber wieder ein
+    const backup = app.buildBackupPayload();
+    same(backup.data.nutrition.creatine, ['2026-12-04']);
+    const parsed = app.parseBackup(JSON.stringify(backup));
+    assert.equal(parsed.ok, true);
+    same(parsed.data.nutrition.creatine, ['2026-12-04']);
+
+    // Älteres Backup ohne Creatine-Feld lässt vorhandene Daten unberührt (null)
+    delete backup.data.nutrition.creatine;
+    const oldParsed = app.parseBackup(JSON.stringify(backup));
+    assert.equal(oldParsed.ok, true);
+    assert.equal(oldParsed.data.nutrition.creatine, null);
+
+    // Erneutes Tippen nimmt den Haken für den Tag wieder weg
+    assert.equal(app.Nutri.toggleCreatine('2026-12-04'), false);
+    assert.equal(app.Nutri.hasCreatine('2026-12-04'), false);
+
+    // factoryReset leert auch Creatine
+    app.Nutri.toggleCreatine('2026-12-04');
+    await app.factoryReset();
+    same(app.Nutri.creatine, []);
+  });
+});
+

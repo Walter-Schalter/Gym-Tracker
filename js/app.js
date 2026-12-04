@@ -1905,7 +1905,7 @@ function buildBackupPayload() {
       sessions: S.sessions,
       drafts: S.drafts,
       volumeTargets: S.volumeTargets,
-      ...(Nutri.loaded ? { nutrition: { foods: Nutri.foods, entries: Nutri.log, goals: Nutri.goals, weights: Nutri.weights, profile: Nutri.profile, weightGoals: Nutri.weightGoals, ...(Nutri.templates.length ? { templates: Nutri.templates } : {}) } } : {})
+      ...(Nutri.loaded ? { nutrition: { foods: Nutri.foods, entries: Nutri.log, goals: Nutri.goals, weights: Nutri.weights, profile: Nutri.profile, weightGoals: Nutri.weightGoals, ...(Nutri.templates.length ? { templates: Nutri.templates } : {}), ...(Nutri.creatine.length ? { creatine: Nutri.creatine } : {}) } } : {})
     }
   };
 }
@@ -1979,7 +1979,9 @@ function parseBackup(jsonStr) {
     const weightGoals = src.nutrition.weightGoals && typeof src.nutrition.weightGoals === 'object' ? normWeightGoals(src.nutrition.weightGoals) : null;
     // Mahlzeiten-Vorlagen ab 4.0 – fehlen sie, bleiben vorhandene unverändert
     const templates = Array.isArray(src.nutrition.templates) ? normTemplateList(src.nutrition.templates) : null;
-    nutrition = { foods, entries, goals: normGoalList(src.nutrition.goals), weights, profile, weightGoals, templates };
+    // Daily Creatine Haken – fehlt die Liste in älteren Backups, bleibt Vorhandenes unverändert
+    const creatine = Array.isArray(src.nutrition.creatine) ? normCreatineList(src.nutrition.creatine) : null;
+    nutrition = { foods, entries, goals: normGoalList(src.nutrition.goals), weights, profile, weightGoals, templates, creatine };
     nutriDropped = (rawFoods.length - foods.length) + (rawEntries.length - entries.length);
   }
   const dropped =
@@ -2044,7 +2046,8 @@ async function applyBackup(data) {
         ...(data.nutrition.weights ? { bodyWeights: data.nutrition.weights } : {}),
         ...(data.nutrition.profile ? { bodyProfile: data.nutrition.profile } : {}),
         ...(data.nutrition.weightGoals ? { weightGoals: data.nutrition.weightGoals } : {}),
-        ...(data.nutrition.templates ? { nutriTemplates: data.nutrition.templates } : {}) }
+        ...(data.nutrition.templates ? { nutriTemplates: data.nutrition.templates } : {}),
+        ...(data.nutrition.creatine ? { nutriCreatine: data.nutrition.creatine } : {}) }
     : {};
   await Storage.replaceStores(
     { exercises: data.exercises, machines, splits: data.splits, sessions: data.sessions },
@@ -2058,6 +2061,7 @@ async function applyBackup(data) {
     if (data.nutrition.profile) Nutri.profile = data.nutrition.profile;
     if (data.nutrition.weightGoals) Nutri.weightGoals = data.nutrition.weightGoals;
     if (data.nutrition.templates) Nutri.templates = data.nutrition.templates;
+    if (data.nutrition.creatine) Nutri.creatine = data.nutrition.creatine;
     Nutri.loaded = true;
     Nutri.touch();
   }
@@ -2150,9 +2154,9 @@ async function factoryReset() {
   const next = { exercises: clone(INITIAL_EXERCISES), machines: clone(INITIAL_MACHINES), splits: clone(INITIAL_SPLITS) };
   next.splits.forEach((sp, i) => { sp.order = i + 1; });
   const targets = { ...DEFAULT_VOLUME_TARGETS };
-  await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, nutriTemplates: [], seenChangelogV2: false });
+  await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, nutriTemplates: [], nutriCreatine: [], seenChangelogV2: false });
   Nutri.netDraft = null; Nutri.foods = []; Nutri.log = []; Nutri.goals = []; Nutri.weights = []; Nutri.profile = normBodyProfile(null);
-  Nutri.templates = []; Nutri.weightGoals = normWeightGoals(null); Nutri.loaded = true; Nutri.touch();
+  Nutri.templates = []; Nutri.creatine = []; Nutri.weightGoals = normWeightGoals(null); Nutri.loaded = true; Nutri.touch();
   S.exercises = next.exercises;
   S.machines = next.machines;
   S.splits = next.splits;
@@ -7891,12 +7895,17 @@ const removeIds = (list, ids) => {
   return (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object' && !drop.has(x.id));
 };
 
+const normCreatineList = (list) => Array.from(
+  new Set((Array.isArray(list) ? list : []).filter((d) => typeof d === 'string' && isValidIso(d)))
+).sort();
+
 const Nutri = {
   foods: [],
   log: [],
   goals: [],
   weights: [],
   templates: [],
+  creatine: [],
   profile: { heightCm: null, sex: null },
   weightGoals: { target: null, milestones: [] },
   netDraft: null,
@@ -7906,16 +7915,17 @@ const Nutri = {
 
   async load() {
     try {
-      const [foods, log, goals, weights, profile, netDraft, weightGoals, templates] = await Promise.all([
+      const [foods, log, goals, weights, profile, netDraft, weightGoals, templates, creatine] = await Promise.all([
         Storage.getMeta('nutriFoods'), Storage.getMeta('nutriLog'), Storage.getMeta('nutriGoals'),
         Storage.getMeta('bodyWeights'), Storage.getMeta('bodyProfile'), Storage.getMeta('netAnalysisDraft'),
-        Storage.getMeta('weightGoals'), Storage.getMeta('nutriTemplates')
+        Storage.getMeta('weightGoals'), Storage.getMeta('nutriTemplates'), Storage.getMeta('nutriCreatine')
       ]);
       this.weightGoals = normWeightGoals(weightGoals);
       this.netDraft = normNetDraft(netDraft);
       this.weights = normWeightList(weights);
       this.profile = normBodyProfile(profile);
       this.templates = normTemplateList(templates);
+      this.creatine = normCreatineList(creatine);
       this.foods = dedupeById((Array.isArray(foods) ? foods : []).map(normFood).filter(Boolean));
       this.log = dedupeById((Array.isArray(log) ? log : []).map(normNutriEntry).filter(Boolean));
       this.goals = normGoalList(goals);
@@ -8099,10 +8109,24 @@ const Nutri = {
     this.templates = removeIds(this.templates, [id]);
     this._persist('nutriTemplates', (stored) => normTemplateList(removeIds(stored, [id])));
   },
+  hasCreatine(date) { return this.creatine.includes(date); },
+  toggleCreatine(date) {
+    if (!isValidIso(date)) return false;
+    const next = !this.hasCreatine(date);
+    const apply = (stored) => {
+      const set = new Set(normCreatineList(stored));
+      if (next) set.add(date); else set.delete(date);
+      return Array.from(set).sort();
+    };
+    this.creatine = apply(this.creatine);
+    this._persist('nutriCreatine', apply);
+    return next;
+  },
   async clearAll() {
-    await Storage.replaceStores({}, { nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, nutriTemplates: [] });
+    await Storage.replaceStores({}, { nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, nutriTemplates: [], nutriCreatine: [] });
     this.netDraft = null;
     this.templates = [];
+    this.creatine = [];
     this.weightGoals = normWeightGoals(null);
     this.weights = [];
     this.profile = normBodyProfile(null);
@@ -8237,6 +8261,7 @@ function nutriTrackMarkup() {
   const tot = sumEntries(entries);
   const goal = Nutri.goalFor(date) || {};
   const rel = relativeDay(date);
+  const creatineDone = Nutri.hasCreatine(date);
   const rows = entries.map((e) => {
     const v = entryValues(e);
     const amount = e.quick
@@ -8285,6 +8310,16 @@ function nutriTrackMarkup() {
         ${nutriMini('fat', tot.fat, goal.fat)}
         ${nutriMini('fiber', tot.fiber, goal.fiber)}
       </div>
+      <button type="button" class="${cls('ncreatine', creatineDone && 'is-done')}" data-act="nutri-creatine"
+              aria-pressed="${creatineDone ? 'true' : 'false'}"
+              aria-label="Creatine für ${rel || fmtDate(date, 'day')}: ${creatineDone ? 'erledigt' : 'noch offen'}">
+        <span class="ncreatine-ico" aria-hidden="true">${icon('flask')}</span>
+        <span class="ncreatine-text">
+          <span class="ncreatine-title">Creatine</span>
+          <span class="ncreatine-sub">${creatineDone ? 'Erledigt' : (date === today ? 'Heute noch offen' : 'Noch offen')}</span>
+        </span>
+        <span class="ncreatine-check" aria-hidden="true">${creatineDone ? icon('check') : ''}</span>
+      </button>
       ${goal.trainDay ? html`<p class="nsum-train">${icon('dumbbell')}<span>Trainingstag – es gilt dein Trainingstag-Ziel</span></p>` : ''}
       ${Nutri.hasGoals() ? '' : html`
         <button type="button" class="nsum-hint" data-act="nutri-goto-goals">${icon('target')}<span>Tagesziele festlegen</span>${icon('chevron-right')}</button>`}
@@ -8315,6 +8350,12 @@ function nutriTrackMarkup() {
 Actions['nutri-meter'] = (el) => {
   const key = el.dataset.key;
   S.ui.nutri.detail = S.ui.nutri.detail === key ? null : key;
+  haptic();
+  renderView('nutrition');
+};
+
+Actions['nutri-creatine'] = () => {
+  Nutri.toggleCreatine(nutriDate());
   haptic();
   renderView('nutrition');
 };
@@ -10155,7 +10196,7 @@ function nutriDayListMarkup(days) {
               <button type="button" class="log-head" data-act="nutri-log-toggle" data-id="${d.date}" aria-expanded="${open ? 'true' : 'false'}">
                 <span class="log-date"><b class="num">${Number(dd)}</b><i>${MONTHS_SHORT[Number(mm) - 1]}</i></span>
                 <span class="log-main">
-                  <span class="log-title"><span>${relativeDay(d.date) || fmtDate(d.date, 'day')}</span></span>
+                  <span class="log-title"><span>${relativeDay(d.date) || fmtDate(d.date, 'day')}</span>${Nutri.hasCreatine(d.date) ? html`<span class="nlog-creatine" aria-label="Creatine erledigt">${icon('check')}Creatine</span>` : ''}</span>
                   <span class="log-sub num">${fmtN('kcal', t.kcal)}${g.kcal ? ` / ${fmtN('kcal', g.kcal)}` : ''} kcal · ${fmtN('protein', t.protein)}${g.protein ? ` / ${fmtN('protein', g.protein)}` : ''} g Eiweiß</span>
                 </span>
                 ${icon('chevron-down', 'log-chevron')}
@@ -11894,7 +11935,7 @@ if (window.__IRONLOG_TEST__ && typeof window.__IRONLOG_TEST__ === 'object') {
     CHANGELOG, THEMES, themeById, WG, normWeightGoals, withWeightTarget, weightGoalStatus, linFit, weightTrend, hallDays, weightForecast, fmtForecastSpan, fmtApproxDate, forecastHint,
     finishDraft, calendarMonth, upsertSession,
     html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion,
-    normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros,
+    normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros, normCreatineList,
     detectSetPR, computeMuscleHeatmap, hasSidedMeasures, draftSiblingSets, draftPrScope, prChipLabel, factoryReset, savedWorkSets,
     fmtSetShort, offToPrefill
   });
