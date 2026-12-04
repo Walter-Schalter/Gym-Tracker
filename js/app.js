@@ -762,7 +762,9 @@ const fmtLoad = (weight, unit) => (unit === 'pin' ? `Pin ${fmtNum(weight)}` : `$
 /** Kompakte Satz-Notation: „82,5 × 8 +1“ */
 function fmtSetShort(s) {
   const p = Number(s.partials) > 0 ? ` +${s.partials}` : '';
-  return `${fmtNum(s.weight)} × ${fmtNum(s.reps)}${p}`;
+  // Sätze im laufenden Training stehen als Text mit Komma da („62,5“) – Number() ergäbe NaN und damit „–“
+  const n = (v) => { const x = parseNum(v); return x === null ? NaN : x; };
+  return `${fmtNum(n(s.weight))} × ${fmtNum(n(s.reps))}${p}`;
 }
 
 /* ---------- Leistungsformeln (unverändert) ---------------------------------- */
@@ -3239,7 +3241,7 @@ function workoutMarkup() {
 
     <div class="session-head">
       <div class="session-titles">
-        <p class="overline">${rel ? `${rel} · ` : ''}${fmtDate(date, 'full')}${saved && savedDur > 0 ? ` · ${fmtDurationShort(savedDur)}` : ''}</p>
+        <p class="overline">${rel ? `${rel} · ` : ''}${fmtDate(date, 'full').replace(/(\d\.) /g, '$1\u00a0')}${saved && savedDur > 0 ? ` · ${fmtDurationShort(savedDur)}` : ''}</p>
         <h2 class="session-title"><span>${title}</span>${statusBadge}</h2>
         ${showTimer ? html`<div class="session-meta">${timerBtn}</div>` : ''}
       </div>
@@ -3404,9 +3406,9 @@ function exerciseCard(entry, i, d) {
                     <span>${unitLabel(unit)}</span>${icon('swap')}
                   </button>` : html`<span class="unit-toggle is-static">${unitLabel(unit)}</span>`}
               </div>
-              ${machine ? html`
-                <button type="button" class="${cls('machine-note', !machine.setupNote && 'is-empty')}" data-act="machine-note">
-                  ${icon('sliders')}<span>${machine.setupNote || 'Einstellung notieren (Sitz, Polster …)'}</span>
+              ${machine && machine.setupNote ? html`
+                <button type="button" class="machine-note" data-act="machine-note">
+                  ${icon('sliders')}<span>${machine.setupNote}</span>
                 </button>` : ''}
               ${(() => {
                 if (!last || !last.sets.length) return '';
@@ -3698,6 +3700,7 @@ Actions['entry-menu'] = async (el) => {
     actions: [
       last && { value: 'fill', label: 'Vorwerte übernehmen', icon: 'copy', hint: `Werte vom ${fmtDate(last.date, 'day')} in alle Sätze eintragen` },
       hasEx && { value: 'swap', label: 'Übung tauschen', icon: 'swap', hint: 'Nur für diese Einheit' },
+      hasMachine && !(Idx.mach(entry.machineId).setupNote) && { value: 'note', label: 'Einstellung notieren', icon: 'sliders', hint: 'Sitz, Polster … – steht dann unter dem Gerät' },
       hasMachine && { value: 'machine', label: 'Gerät bearbeiten', icon: 'sliders', hint: 'Name, Einheit (kg/Pin), Einstellung' },
       hasEx && { value: 'new-machine', label: 'Neues Gerät anlegen', icon: 'plus' },
       { separator: true },
@@ -3709,6 +3712,7 @@ Actions['entry-menu'] = async (el) => {
   if (!choice) return;
   if (choice === 'fill') fillPrevious(entry);
   else if (choice === 'swap') await swapEntryExercise(entry);
+  else if (choice === 'note') await openEditMachine(entry.machineId, { focusNote: true });
   else if (choice === 'machine') await openEditMachine(entry.machineId);
   else if (choice === 'new-machine') {
     const mach = await openCreateMachine(entry.exerciseId);
@@ -5522,7 +5526,8 @@ function applyTheme(id, { persist = false } = {}) {
   const metaColor = document.querySelector('meta[name="theme-color"]');
   if (metaColor) metaColor.setAttribute('content', (strip && strip !== 'transparent' && App.isIos && App.isStandalone ? strip : bg) || '#000000');
   const metaScheme = document.querySelector('meta[name="color-scheme"]');
-  if (metaScheme) metaScheme.setAttribute('content', t.kind);
+  // „only“: Chrome/WebView dürfen die Seite nicht selbst umfärben (Auto-Dunkelmodus, algorithmisches Abdunkeln)
+  if (metaScheme) metaScheme.setAttribute('content', `only ${t.kind}`);
   if (persist) { try { localStorage.setItem(THEME_KEY, t.id); } catch (_) { /* gilt dann nur bis zum Schließen */ } }
   return t;
 }
@@ -5680,6 +5685,11 @@ function dataMarkup() {
     <section class="data-section" aria-labelledby="sec-theme">
       <h2 class="section-title" id="sec-theme">Farbschema</h2>
       ${themePickerMarkup()}
+      ${/SamsungBrowser/i.test(navigator.userAgent) ? html`
+        <div class="notice" data-key="samsung-dark">
+          ${icon('alert')}
+          <div class="notice-text"><b>Farben sehen anders aus oder alles ist dunkel?</b><span>Samsung Internet färbt Websites im Dunkelmodus selbst um – das kann IRONLOG nicht abschalten. Abhilfe: in Samsung Internet unter Einstellungen den Punkt „Dunkelmodus für Webinhalte erzwingen“ (je nach Version unter „Seitenansicht“ oder „Dunkelmodus“) ausschalten – oder IRONLOG in Chrome öffnen.</span></div>
+        </div>` : ''}
     </section>
 
     <section class="data-section" aria-labelledby="sec-app">
@@ -9018,7 +9028,7 @@ function openQuickAdd({ date = nutriDate(), name = '', entry = null, food = null
         const vals = {};
         for (const k of NUTRI_KEYS) {
           const rv = String(st.vals[k] || '').trim();
-          const v = rv === '' ? 0 : nonNeg(rv);
+          const v = rv === '' ? 0 : nonNeg(k === 'kcal' ? parseKcal(rv) : rv);   // wie die Vorschau: „1.200“ = 1200 kcal
           const max = k === 'kcal' ? 9000 : 1000;
           if (v === null || v > max) return fail(`${NUTRI_META[k].label}: bitte eine Zahl bis ${fmtNum(max, 0)} eintragen.`, `[data-k="${k}"]`);
           vals[k] = r1(v);
@@ -9348,7 +9358,8 @@ function offToPrefill(p, code) {
   const sq = Number(p.serving_quantity);
   if (Number.isFinite(sq) && sq > 0 && sq <= NUTRI_MAX_GRAMS) portions.push({ id: uid('por'), label: 'Portion', grams: r1(sq) });
   const pq = Number(p.product_quantity);
-  if (Number.isFinite(pq) && pq > 0 && pq <= NUTRI_MAX_GRAMS && Math.abs(pq - sq) > 0.5) portions.push({ id: uid('por'), label: 'Packung', grams: r1(pq) });
+  // Ohne Portionsangabe (sq = NaN) ergäbe Math.abs(pq - sq) > 0.5 immer false – dann fehlte auch die Packung
+  if (Number.isFinite(pq) && pq > 0 && pq <= NUTRI_MAX_GRAMS && !(portions.length && Math.abs(pq - sq) <= 0.5)) portions.push({ id: uid('por'), label: 'Packung', grams: r1(pq) });
   const name = String(p.product_name_de || p.product_name || p.generic_name || '').trim().slice(0, 80);
   const brand = String(p.brands || '').split(',')[0].trim().slice(0, 60);
   const per = {};
@@ -11190,7 +11201,8 @@ Changes['nutri-goal'] = (el) => {
   const k = el.dataset.k;
   if (!NUTRI_KEYS.includes(k)) return;
   const rawV = String(el.value || '').trim();
-  const v = rawV === '' ? null : nonNeg(rawV);
+  // Kalorien mit Tausenderpunkt („2.500“) wie überall bei kcal lesen – parseNum allein ergäbe 2,5
+  const v = rawV === '' ? null : nonNeg(k === 'kcal' ? parseKcal(rawV) : rawV);
   if (rawV !== '' && v === null) { toast('Bitte eine Zahl eintragen.', { type: 'warn' }); renderView('plan'); return; }
   const next = nextGoalFromToday();
   const isTrain = el.dataset.set === 'train';
@@ -11883,7 +11895,8 @@ if (window.__IRONLOG_TEST__ && typeof window.__IRONLOG_TEST__ === 'object') {
     finishDraft, calendarMonth, upsertSession,
     html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion,
     normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros,
-    detectSetPR, computeMuscleHeatmap, hasSidedMeasures, draftSiblingSets, draftPrScope, prChipLabel, factoryReset, savedWorkSets
+    detectSetPR, computeMuscleHeatmap, hasSidedMeasures, draftSiblingSets, draftPrScope, prChipLabel, factoryReset, savedWorkSets,
+    fmtSetShort, offToPrefill
   });
 } else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();

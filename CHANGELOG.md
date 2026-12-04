@@ -2,6 +2,54 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.2.3 – 04.12.2026
+Prüfung aller Arbeiten vom 04.12. durch einen unabhängigen Prüf-Agenten; nur bestätigte Funde behoben, je mit Browser-Test:
+- **Seite zu breit / Tab-Leiste weg (Android):** Wechsel Statistik › Verlauf → Ernährung weitete den Layout-Viewport auf
+  ~720 px (die Segment-Kapsel glitt beim Wechsel 4 → 2 Segmente über den Rand). `.seg { overflow: hidden }`.
+- **Gewählte Chips fast unsichtbar (1,1 : 1):** `.panel/.card .chip` aus design.css überdeckte `.chip.is-selected`.
+- **Hinweise und Verlauf-Symbole ohne Farbe:** `.notice`/`.row-icon` aus design.css überdeckten die Varianten (warn/success/danger, skip/sick).
+- **Rot** `#ff5a64` statt `#ff3b47` (Akzent-Text auf getönten Flächen war 4,1–4,3 : 1); Heatmap-Chip-Zahl ohne Transparenz.
+- **Fortschrittsring** in rem (wächst mit großer Schrift); Datum über dem Titel bricht nicht zwischen „4.“ und „Dezember“.
+- **Erzwungener Dunkelmodus:** zusätzlich `<meta name="color-scheme" content="only …">`; Browser-Test mit Chromium-Auto-Dark.
+  Samsung Internet ignoriert jede Abmeldung → Hinweis unter Daten › Farbschema (nur in Samsung Internet sichtbar).
+- **Tab-Kapsel** ohne `100vw` (Prozent der Leiste + clip-path) – exakt auch mit Scrollbalken, Querformat, iPad.
+- Tippflächen: Segment-Knöpfe 44 pt, Heatmap-Chips höher; Tab-Beschriftung kürzt bei großer Schrift mit „…“.
+- Aufgeräumt: tote Regeln (`--system-dark`, `.machine-note.is-empty`, Doppelregel); CLAUDE.md/GEMINI.md an den Aufbau angeglichen.
+- Neue Browser-Tests: Kontrast im gerenderten DOM (9 Schemata × alle Bereiche), erzwungener Dunkelmodus, Tab-Kapsel (3 Größen),
+  Seitenbreite nach Bereichswechsel, Samsung-Hinweis.
+
+## 4.2.2 – 04.12.2026
+- **Farbschema Rot:** klares Rot (#ff3b47) statt Korallrot – war auf Android-Handys kaum von Orange zu unterscheiden.
+- **Training:** Leere Einstellungs-Notiz wird ausgeblendet (wie früher); neu im „…“-Menü der Übung: „Einstellung notieren“.
+- **Erzwungener Dunkelmodus** (Samsung Internet, Chrome „Dunkles Design für Websites“): `color-scheme: only …` meldet die App davon ab.
+
+## 4.2.1 – 04.12.2026
+- **Fortschrittsring:** „von 11“ ragte auf dem iPhone (SF Pro Rounded) über den Ring – Ring jetzt 84 statt 72 pt, Beschriftung kleiner.
+- **Datumszeile** über dem Titel in normaler Schreibweise statt GROSSBUCHSTABEN – bricht seltener um.
+
+## 4.2.0 – 04.12.2026
+Neues Design „Pulse“ – alle Funktionen, Daten und Farbschemata bleiben unverändert:
+- **Neue Datei `css/design.css`** (wird als letzte geladen): legt das neue Erscheinungsbild über die bestehenden
+  Bausteine. Markup, Klassen und JavaScript sind unverändert; Aussehen ändern = diese Datei ändern.
+- **Schrift:** Systemschrift (SF Pro auf dem iPhone, Roboto auf Android), Zahlen in SF Pro Rounded; große Titel.
+- **Flächen:** Karten ohne Rahmen, Tiefe über Tonwerte (dunkel) bzw. weiße Karten auf grauem Grund (Papier, Sand).
+- **Tab-Leiste:** schwebende Glasleiste, die Akzent-Kapsel gleitet hinter das aktive Symbol (iOS/Material 3).
+- **Training:** Woche als Band mit runden Tagen, Kopf der Einheit als Karte mit Akzent-Schein,
+  größere Satz-Felder (48 pt) und Haken (46 pt).
+- **Listen:** farbige Symbol-Kacheln wie in den Systemeinstellungen; Sheets mit 28-pt-Ecken.
+- **Schmale Geräte (≤ 360 pt):** Tab-Leiste und Titel passen sich an; geprüft bei 320, 390, 412 und 440 pt.
+
+## 4.1.1 – 03.12.2026
+Unabhängige Prüfung von 4.1.0 – bestätigte Fehler behoben, alle Funktionen unverändert:
+- **Kalorien mit Tausenderpunkt:** Ein Tagesziel „2.500“ wurde als 3 kcal gespeichert, ein Schnell-Eintrag „1.200“
+  als 1,2 kcal (die Vorschau zeigte 1.200). Beide lesen kcal jetzt wie überall sonst (`parseKcal`).
+- **Zugeklappte Übung:** Die Satz-Zusammenfassung zeigte bei Kommagewichten („62,5“) „– × 8“.
+- **Mahlzeiten-Vorlagen:** Vorlagen aus Schnell-Einträgen zeigten in der Liste die 100-fache Summe
+  (z. B. 70.000 kcal); das Eintragen selbst war richtig.
+- **Open Food Facts:** Produkte ohne Portionsgröße bekamen auch keine „Packung“ als Portion.
+- **Recap:** Bestwerte einer inzwischen gelöschten Übung hießen nur „Übung“.
+- Tests: ein fehlerhafter Prognose-Test korrigiert (prüft jetzt strenger); neue Tests für alle Punkte.
+
 ## 4.1.0 – 02.12.2026
 Grundlage ist ab jetzt die Version 4.0.2-luxury (Walter-Schalter/ironlog-test). Dazu:
 - **Unterarm und Unterschenkel (Waden)** im Check-in – wie Oberarm und Oberschenkel entspannt und angespannt,

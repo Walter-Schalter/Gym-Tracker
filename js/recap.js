@@ -62,7 +62,9 @@ export function buildRecapData({ session, sessions, exercises, machines, kcal = 
 
   const prs = sessionPRs(sessions, session).map((p) => {
     const ex = exMap.get(p.exerciseId);
-    return { ...p, name: (ex && ex.name) || 'Übung' };
+    // Gelöschte Übung: Name aus der Momentaufnahme der Einheit (wie bei den Top-Übungen)
+    const snap = (session.entries || []).find((e) => e.exerciseId === p.exerciseId && e.exerciseName);
+    return { ...p, name: (ex && ex.name) || (snap && snap.exerciseName) || 'Übung' };
   });
 
   return {

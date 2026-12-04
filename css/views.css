@@ -143,8 +143,6 @@ button.unit-toggle:active { background: var(--surface-3); transform: scale(0.96)
 .machine-note:active { background: var(--surface-2); }
 .machine-note .icon { width: 15px; height: 15px; color: var(--warn); }
 .machine-note span { flex: 1; min-width: 0; overflow-wrap: break-word; overflow-wrap: anywhere; color: var(--ink-2); }
-.machine-note.is-empty span { color: var(--ink-3); }
-.machine-note.is-empty .icon { color: var(--ink-3); }
 .machine-last {
   padding: 0 6px 2px; color: var(--ink-3); font-size: 0.75rem; line-height: 1.35;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;

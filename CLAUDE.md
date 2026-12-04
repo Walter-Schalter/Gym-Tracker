@@ -1,0 +1,69 @@
+# IRONLOG2 – Projektregeln für Claude Code
+
+Gym- und Ernährungs-Tracker als **Offline-Web-App (PWA)** ohne Build-Schritt.
+Online: https://ethgg.github.io/IRONLOG2/ (GitHub Pages, Branch `main`, Wurzelordner).
+Besitzer: Erik (iPhone). Ein Freund nutzt die App auf **Android** (Chrome/Samsung Internet).
+
+## Sprache und Zusammenarbeit
+- Antworten, Commit-Texte, CHANGELOG und Texte in der App auf **Deutsch** (du-Form, Zahlen deutsch: 62,5 · 2.500).
+- Erik liest meist auf dem Handy: Ergebnis zuerst, kurz, keine langen Schritt-Protokolle.
+- Bei größeren Aufträgen: vorher Phasen mit geschätzter Dauer nennen, am Ende tatsächliche Dauer.
+- Fertige, getestete Änderungen **direkt auf `main` pushen** (geht damit online) – ohne vorher zu fragen.
+- Nach jeder Version einen ZIP-Stand erzeugen: `git archive --format=zip -o IRONLOG2-<version>.zip HEAD`.
+- **Keine Funktion darf verloren gehen.** Wird etwas ausgeblendet oder umgebaut, muss die Funktion woanders erreichbar bleiben.
+
+## Aufbau
+| Pfad | Inhalt |
+| --- | --- |
+| `index.html` | Gerüst, SVG-Symbole, Tab-Leiste, Start-Skript fürs Farbschema (kein Aufblitzen) |
+| `css/theme.css` | Design-Tokens und die 9 Farbschemata (`data-theme`, helle mit `data-kind="light"`) |
+| `css/base.css` | Bausteine: Buttons, Karten, Chips, Segmente, Felder, Listen, Sheets, Toast |
+| `css/views.css` | Ansichten: Training, Statistik, Ernährung, Plan, Daten |
+| `css/telemetry.css` | Heatmap, Recap, PR-Animation, Ernährungs-Werkzeuge |
+| `css/design.css` | **Design „Pulse“ (ab 4.2.0)** – wird zuletzt geladen und legt das aktuelle Aussehen über alles. Aussehen ändern = hier ändern. |
+| `js/app.js` | App: Zustand `S`, Ansichten `Views.*`, Aktionen `Actions['…']` (über `data-act`), Sheets |
+| `js/constants.js` | `APP_VERSION`, `APP_BUILD`, `THEMES`, `CHANGELOG` („Was ist neu?“ in der App) |
+| `js/storage.js` | IndexedDB `GymProgressDB` v1 |
+| `js/utils.js`, `workout-math.js`, `charts.js`, `heatmap.js`, `recap.js`, `macro-matcher.js`, `ui-motion.js` | Hilfen, Rechnen (e1RM, PR), Diagramme, Heatmap, Recap-Bild, Restbudget-Matcher, Animationen |
+| `sw.js` | Service Worker: `BUILD` + vollständige `ASSETS`-Liste (Offline-Cache) |
+| `tests/` | `logic.test.mjs`, `features.test.mjs` (node --test, mit `harness.mjs`), `e2e.mjs` (Playwright, echtes Chromium). Eigene Prüfskripte als `tests/_*` (per `.gitignore` ausgeschlossen) |
+| `vendor/` | ZXing (Barcode-Scanner), lokal – keine CDNs |
+| `android/` | Hinweise/Code für die Android-Hülle – **nicht anfassen**, außer ausdrücklich gewünscht |
+
+Rendering: `html`-Template-Funktion maskiert alle Werte (`raw()` nur bewusst), `patch()` gleicht DOM per `data-key` ab
+und erhält Fokus/Eingaben, Ereignisse laufen über Delegation (`data-act` → `Actions`, `data-change` → `Changes`).
+
+## Feste Regeln
+1. **Datenbank:** IndexedDB `GymProgressDB` Version 1 und ihre Stores/Schlüssel **nie ändern**, ohne vorher zu fragen.
+2. **Backup:** Format `IRONLOG_GYM_TRACKER` v10 muss einspielbar bleiben; neue Felder nur optional.
+3. **Offline-first:** keine CDNs, keine Web-Schriften, keine externen Skripte. Einzige Netzquelle: Open Food Facts auf Tipp.
+4. **Build-Kennung überall gleich** (Format `X.Y.Z-pulse`):
+   `index.html` (meta `ironlog-build`), `js/constants.js` (`APP_VERSION` + `APP_BUILD`), `sw.js` (Kopfkommentar + `const BUILD`),
+   `package.json` (`version`, hier ohne „-pulse“: `X.Y.Z`), `tests/features.test.mjs` (Erwartung). Ohne neue Build-Kennung bekommen Handys mit
+   installiertem Service Worker die Änderung nicht.
+5. **Neue Dateien** unter `css/` oder `js/` immer in `sw.js` → `ASSETS` eintragen (ein Test prüft das).
+6. **Zahlen aus Eingaben** immer über `parseNum` (Komma!) bzw. `parseKcal` (Tausenderpunkt), nie `Number()`.
+7. Kleine, gezielte Änderungen; keine großen Umbauten ohne Auftrag. Kein Satzpausen-/Rest-Timer (ein Test sperrt das).
+8. iPhone **und** Android: Tippflächen ≥ 44 pt, Eingabefelder ≥ 16 px Schrift, Safe Areas, prüfen bei 320/390/412/440 pt,
+   hell und dunkel. Helle Schemata: `color-scheme: only light` (sonst färben Android-Browser die Seite selbst um).
+9. Kontraste: Text ≥ 4,5 : 1 in **jedem** der 9 Farbschemata (die Browser-Tests messen das).
+
+## Tests
+```bash
+npm test                                   # Logik-Tests (node --test), ca. 1 s
+npm i --no-save playwright@1 && npx playwright install chromium   # einmalig je Umgebung
+npm run test:e2e                           # Browser-Tests (38 Stück), ca. 3–7 min
+```
+Nichts pushen, solange ein Test rot ist. Jede Fehlerkorrektur bekommt nach Möglichkeit einen Test, der ohne sie fehlschlägt.
+GitHub Actions (`.github/workflows/tests.yml`) führt beide Stufen bei jedem Push aus.
+
+## Neue Version veröffentlichen (Kurzform – oder `/release`)
+1. Build-Kennung an allen Stellen aus Regel 4 erhöhen.
+2. Eintrag oben in `CHANGELOG` (`js/constants.js`, für „Was ist neu?“) **und** in `CHANGELOG.md`.
+3. `npm test` und `npm run test:e2e` grün.
+4. Commit auf Deutsch, push auf `main`; nach ca. 1 min prüfen: `https://ethgg.github.io/IRONLOG2/sw.js` zeigt die neue `BUILD`.
+5. ZIP erzeugen.
+
+## Hinweis zu `GEMINI.md`
+`GEMINI.md` stammt aus der Zeit, als alles in einer `index.html` stand. Für den Aufbau gilt diese Datei;
+die Regeln zu Datenbank, `android/` und kleinen Änderungen gelten weiterhin.

@@ -1390,7 +1390,7 @@ describe('Korrekturen aus der Prüfung (4.1)', () => {
       near(tr.ratePerWeek, -0.5, 0.002, `Rate bei ${offsets}: ${tr.ratePerWeek}`);
       near(tr.trendKg, 88, 0.01, `Trendgewicht bei ${offsets}: ${tr.trendKg}`);
       tr.smoothed.forEach((p, i) => near(p.kg, 88 + (0.5 / 7) * offsets[i], 0.01));
-      const fc = app.weightForecast(tr, 87, -1);
+      const fc = app.weightForecast(tr, 87, TODAY, -1);
       near(fc.days.mid, 14, 0.8, `Prognose bei ${offsets}: ${fc.days && fc.days.mid}`);
     }
   });
@@ -1439,5 +1439,22 @@ describe('Korrekturen aus der Prüfung (4.1)', () => {
     assert.equal(app.prChipLabel({ isPR: true, isWeightPR: true, weight: 8 }, 'pin'), 'Stufen-PR · Pin 8');
     assert.equal(app.prChipLabel({ isPR: true, isWeightPR: false, weight: 7, reps: 12, e1rm: 9.8 }, 'pin'), 'Bestwert · Pin 7 × 12');
     assert.equal(app.prChipLabel({ isPR: false }, 'kg'), '');
+  });
+});
+
+describe('Unabhängige Prüfung 4.1 (zweite Runde)', () => {
+  test('zugeklappte Übung: Satz-Zusammenfassung liest „62,5“ aus dem laufenden Training (kein „–“)', () => {
+    // Abgehakte Sätze im Entwurf stehen als Text mit Komma da; gespeicherte Sätze als Zahl – beides gleich lesbar
+    assert.equal(app.fmtSetShort({ weight: '62,5', reps: '8', partials: 1 }), '62,5 × 8 +1');
+    assert.equal(app.fmtSetShort({ weight: 62.5, reps: 8, partials: 0 }), '62,5 × 8');
+    assert.equal(app.fmtSetShort({ weight: '7,5', reps: '12', partials: null }), '7,5 × 12');
+  });
+
+  test('Open Food Facts: „Packung“ wird auch ohne Portionsangabe angeboten; gleich große Portion nicht doppelt', () => {
+    const pre = (p) => JSON.parse(JSON.stringify(app.offToPrefill({ product_name: 'Skyr', nutriments: { 'energy-kcal_100g': 63 }, ...p }, '4001234567890').portions.map((x) => [x.label, x.grams])));
+    assert.deepEqual(pre({ product_quantity: '450' }), [['Packung', 450]]);
+    assert.deepEqual(pre({ serving_quantity: 150, product_quantity: 450 }), [['Portion', 150], ['Packung', 450]]);
+    assert.deepEqual(pre({ serving_quantity: 450, product_quantity: 450 }), [['Portion', 450]]);
+    assert.deepEqual(pre({}), []);
   });
 });

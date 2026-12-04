@@ -52,7 +52,8 @@ export function normTemplateList(list) {
 export function templateTotals(tpl) {
   const out = { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
   for (const it of (tpl && tpl.items) || []) {
-    const factor = it.quick ? it.grams : it.grams / 100;
+    // Auch Schnell-Einträge: 1 Portion = 100 Recheneinheiten (grams 100, per100 = Werte je Portion) – wie entryValues()
+    const factor = (Number(it.grams) || 0) / 100;
     for (const k of NUM_KEYS) {
       out[k] += (Number(it.per100 && it.per100[k]) || 0) * factor;
     }

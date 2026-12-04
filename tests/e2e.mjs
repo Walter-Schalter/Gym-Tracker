@@ -555,6 +555,111 @@ await check('Gewichtsziele: Ziel und Zwischenziel anlegen, Prognose in Kachel un
   assert.deepEqual(await p.evaluate(() => new Promise((res) => { const rq = indexedDB.open('GymProgressDB', 1); rq.onsuccess = () => { const g = rq.result.transaction(['meta']).objectStore('meta').get('weightGoals'); g.onsuccess = () => res(g.result.value.milestones.map((m) => m.kg)); }; })), [90, 85]);
 }, { viewport: { width: 375, height: 667 }, hasTouch: true });
 
+for (const [w, h] of [[320, 640], [390, 844], [1024, 768]]) {
+  await check(`Tab-Leiste ${w}×${h}: Akzent-Kapsel sitzt bei jedem Tab mittig hinter dem Symbol`, async (p) => {
+    await open(p); await closeChangelog(p);
+    for (const tab of ['workout', 'stats', 'nutrition', 'plan', 'data']) {
+      await p.click(`.tab[data-tab="${tab}"]`); await p.waitForTimeout(450);
+      const off = await p.evaluate(() => {
+        const bar = document.querySelector('.tabbar'); const a = getComputedStyle(bar, '::after'); const br = bar.getBoundingClientRect();
+        const cap = br.left + parseFloat(getComputedStyle(bar).borderLeftWidth) + parseFloat(a.left) + new DOMMatrix(a.transform).m41 + parseFloat(a.width) / 2;
+        const ico = document.querySelector('.tab.is-active .tab-ico').getBoundingClientRect();
+        return cap - (ico.left + ico.width / 2);
+      });
+      assert.ok(Math.abs(off) <= 0.5, `${tab}: Versatz ${off.toFixed(1)} px`);
+    }
+  }, { viewport: { width: w, height: h } });
+}
+
+/** Kontrast im gerenderten DOM: Textfarbe (mit Deckkraft) gegen die tatsächlich darunterliegenden Flächen. */
+function domContrast(scopeSel) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1; const g = cv.getContext('2d', { willReadFrequently: true });
+  const parse = (c) => { g.clearRect(0, 0, 1, 1); g.fillStyle = '#000'; g.fillStyle = c; g.fillRect(0, 0, 1, 1); const d = g.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+  const over = (t, b) => [0, 1, 2].map((i) => t[i] * t[3] + b[i] * (1 - t[3])).concat(1);
+  const lum = (c) => { const v = c.slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const pageBg = parse(getComputedStyle(document.body).backgroundColor);
+  const bad = [];
+  for (const el of document.querySelectorAll(`${scopeSel} *`)) {
+    if (el.closest('svg, canvas, [hidden], [aria-hidden="true"], :disabled, [aria-disabled="true"]')) continue;
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+    if (!r.width || !r.height || cs.visibility === 'hidden') continue;
+    const layers = []; let op = 1;
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      const c = parse(getComputedStyle(n).backgroundColor); op *= parseFloat(getComputedStyle(n).opacity);
+      if (c[3] > 0 && layers.every((l) => l[3] < 0.999)) layers.push(c);
+    }
+    let bg = pageBg; for (let i = layers.length - 1; i >= 0; i--) bg = over(layers[i], bg);
+    const col = parse(cs.color); const fg = over([col[0], col[1], col[2], col[3] * op], bg);
+    const fs = parseFloat(cs.fontSize), fw = parseInt(cs.fontWeight, 10);
+    const need = fs >= 24 || (fs >= 18.66 && fw >= 700) ? 3 : 4.5;
+    const rt = ratio(fg, bg);
+    if (rt < need) bad.push(`${el.tagName.toLowerCase()}.${[...el.classList].join('.')} „${el.textContent.trim().slice(0, 24)}“ ${rt.toFixed(2)}:1`);
+  }
+  return bad;
+}
+
+await check('Kontrast im gerenderten DOM: alle Bereiche in allen 9 Farbschemata (Text ≥ 4,5 : 1, groß ≥ 3 : 1)', async (p) => {
+  await open(p); await closeChangelog(p);
+  await seedLastWeek(p);
+  // ein Ernährungseintrag, damit Übersicht samt Metrik-Chips (gewählter Chip) gezeichnet wird
+  await putMeta(p, [['nutriFoods', [{ id: 'f1', name: 'Magerquark', per100: { kcal: 67, protein: 12, carbs: 4, fat: 0.3 } }]], ['nutriGoals', [{ from: '2026-01-01', kcal: 2400, protein: 160 }]]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(300);
+  await p.click('[data-act="nutri-matcher"]'); await p.waitForTimeout(300);
+  await top(p).locator('[data-match-idx="0"]').click(); await p.waitForTimeout(300);
+  for (let i = 0; i < 4 && await p.locator('#sheet-root .layer.is-open').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
+  await p.click('.tab[data-tab="workout"]'); await p.waitForTimeout(250);
+  await trainingDay(p);
+  const w = p.locator('.set-row input[data-field="weight"]').first(); await w.fill('40');
+  await p.locator('.set-row input[data-field="reps"]').first().fill('8');
+  await p.locator('.set-row .set-check').first().click(); await p.waitForTimeout(300);
+  const themes = ['graphit', 'ozean', 'violett', 'limette', 'rot', 'gelb', 'orange', 'papier', 'sand'];
+  const fails = [];
+  for (const t of themes) {
+    await p.evaluate((id) => { localStorage.setItem('ironlog_theme', id); }, t);
+    await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(350); await closeChangelog(p);
+    const spots = [['workout'], ['stats', 'overview'], ['stats', 'progress'], ['stats', 'body'], ['stats', 'history'], ['nutrition', 'track'], ['nutrition', 'overview'], ['plan'], ['data']];
+    for (const [tab, sub] of spots) {
+      await p.click(`.tab[data-tab="${tab}"]`); await p.waitForTimeout(250);
+      if (sub) { const b = p.locator(`[data-act="${tab === 'stats' ? 'stats-tab' : 'nutri-tab'}"][data-v="${sub}"]`).first(); if (await b.count()) { await b.click(); await p.waitForTimeout(350); } }
+      await p.waitForTimeout(250);
+      if (tab === 'nutrition' && sub === 'overview') assert.equal(await p.locator('.nmetric .chip.is-selected').count(), 1, 'Metrik-Chips da');
+      for (const f of await p.evaluate(domContrast, `#view-${tab === 'workout' ? 'workout' : tab}`)) fails.push(`${t} ${tab}${sub ? '›' + sub : ''}: ${f}`);
+      for (const f of await p.evaluate(domContrast, '.appbar')) fails.push(`${t} ${tab} Kopf: ${f}`);
+      for (const f of await p.evaluate(domContrast, '.tabbar')) fails.push(`${t} Tab-Leiste: ${f}`);
+    }
+  }
+  assert.deepEqual([...new Set(fails)], [], 'zu wenig Kontrast');
+}, { viewport: { width: 390, height: 2400 } });
+
+await check('Handy: Statistik › Verlauf → Ernährung weitet die Seite nicht, Tab-Leiste bleibt im Bild', async (p) => {
+  await open(p); await closeChangelog(p);
+  for (const [from, to] of [['history', 'nutrition'], ['body', 'nutrition'], ['history', 'plan']]) {
+    await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
+    await p.locator(`[data-act="stats-tab"][data-v="${from}"]`).first().click(); await p.waitForTimeout(400);
+    await p.click(`.tab[data-tab="${to}"]`); await p.waitForTimeout(600);
+    const m = await p.evaluate(() => ({ iw: innerWidth, sw: document.documentElement.scrollWidth, bar: document.querySelector('.tabbar').getBoundingClientRect().bottom, ih: innerHeight }));
+    assert.equal(m.iw, 390, `${from} → ${to}: Layout-Breite ${m.iw}`);
+    assert.ok(m.sw <= 390 && m.bar <= m.ih, `${from} → ${to}: Seite ${m.sw} px, Tab-Leiste unten ${m.bar} von ${m.ih}`);
+  }
+}, { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+
+await check('Samsung Internet: Hinweis zum erzwungenen Dunkelmodus nur dort unter Farbschema', async (p) => {
+  await open(p); await closeChangelog(p);
+  await p.click('.tab[data-tab="data"]'); await p.waitForTimeout(250);
+  assert.equal(await p.locator('[data-key="samsung-dark"]').count(), 0, 'Chrome: kein Hinweis');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'de-DE', serviceWorkers: 'block',
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36' });
+  try {
+    const s = await ctx.newPage();
+    await open(s); await closeChangelog(s);
+    await s.click('.tab[data-tab="data"]'); await s.waitForTimeout(250);
+    assert.equal(await s.locator('#view-data [data-key="samsung-dark"]').count(), 1, 'Samsung: Hinweis da');
+  } finally { await ctx.close(); }
+});
+
 await check('Farbschema: Auswahl unter Daten stellt die App um, bleibt nach Neuladen, Kontraste stimmen in jedem Schema', async (p) => {
   await open(p);
   await closeChangelog(p);
@@ -585,7 +690,7 @@ await check('Farbschema: Auswahl unter Daten stellt die App um, bleibt nach Neul
     assert.equal(m.theme, id === 'graphit' ? null : id, `${id}: Attribut am <html>`);
     assert.equal(m.kind, kind === 'light' ? 'light' : null, `${id}: hell/dunkel`);
     assert.equal(m.metaColor, m.bg, `${id}: Farbe der Browserleiste = Grundfarbe`);
-    assert.equal(m.metaScheme, kind, `${id}: native Bedienelemente ${kind}`);
+    assert.equal(m.metaScheme, `only ${kind}`, `${id}: native Bedienelemente ${kind}`);
     assert.equal(await p.locator('.theme-opt[aria-checked="true"]').getAttribute('data-id'), id);
     assert.equal(await p.evaluate(() => localStorage.getItem('ironlog_theme')), id);
     for (const [what, min] of [['text', 7], ['card2', 4.5], ['muted', 4.5], ['accentText', 4.5], ['button', 4.5], ['danger', 4.5], ['warn', 4.5]]) {
@@ -605,12 +710,12 @@ await check('Farbschema: Auswahl unter Daten stellt die App um, bleibt nach Neul
   await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
   let m = await measure();
   assert.equal(m.theme, 'papier');
-  assert.equal(m.bodyBg, 'rgb(255, 255, 255)');
-  assert.equal(m.metaColor, '#ffffff');
+  assert.equal(m.bodyBg, 'rgb(242, 243, 247)');   // Design 4.2: grauer Grund, weiße Karten
+  assert.equal(m.metaColor, '#f2f3f7');
   // die App selbst ist umgestellt: Karten hell, Schrift dunkel
   await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
   const card = await p.evaluate(() => { const c = document.querySelector('#view-stats .card'); const s = getComputedStyle(c); return [s.backgroundColor, s.color]; });
-  assert.deepEqual(card, ['rgb(244, 245, 247)', 'rgb(20, 23, 28)']);
+  assert.deepEqual(card, ['rgb(255, 255, 255)', 'rgb(20, 23, 28)']);
   // unbekannter gespeicherter Wert → Standard
   await p.evaluate(() => localStorage.setItem('ironlog_theme', 'gibtsnicht'));
   await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
@@ -681,6 +786,45 @@ function ean13Modules(code) {
     if (process.env.E2E_ONLY) console.error(err.stack);
   } finally {
     if (cam) await cam.close();
+  }
+}
+
+{
+  // Erzwungener Dunkelmodus (Chrome „Dunkles Design für Websites“ / WebView): die App darf nicht umgefärbt werden –
+  // weder der helle Grund von „Papier“ noch der gewählte Tag in „Rot“ (Meldung von Android, 4.2.2)
+  const name = 'Erzwungener Dunkelmodus des Browsers färbt die Schemata nicht um (hell und dunkel)';
+  let fd = null;
+  if (!process.env.E2E_ONLY || name.includes(process.env.E2E_ONLY)) try {
+    fd = await chromium.launch({
+      ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
+      args: ['--no-sandbox', '--blink-settings=forceDarkModeEnabled=true']
+    });
+    const pixel = async (p, x, y) => {
+      const b64 = (await p.screenshot({ clip: { x, y, width: 1, height: 1 } })).toString('base64');
+      return p.evaluate(async (s) => {
+        const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode();
+        const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+        return Array.from(g.getImageData(0, 0, 1, 1).data.slice(0, 3));
+      }, b64);
+    };
+    for (const [theme, expBg] of [['papier', [242, 243, 247]], ['rot', [0, 0, 0]]]) {
+      const ctx = await fd.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: 'dark', locale: 'de-DE', timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });
+      await ctx.addInitScript((t) => localStorage.setItem('ironlog_theme', t), theme);
+      const p = await ctx.newPage();
+      await open(p); await closeChangelog(p);
+      assert.deepEqual(await pixel(p, 3, 400), expBg, `${theme}: Seitengrund unverändert`);
+      const day = await p.evaluate(() => { const r = document.querySelector('.day.is-selected .day-num').getBoundingClientRect(); return [Math.round(r.left + 4), Math.round(r.top + r.height / 2)]; });
+      const acc = await p.evaluate(() => getComputedStyle(document.querySelector('.day.is-selected .day-num')).backgroundColor.match(/\d+/g).slice(0, 3).map(Number));
+      const got = await pixel(p, ...day);
+      assert.ok(got.every((v, i) => Math.abs(v - acc[i]) <= 3), `${theme}: gewählter Tag in Akzentfarbe ${acc} (gezeichnet ${got})`);
+      await ctx.close();
+    }
+    results.push([true, name]);
+  } catch (err) {
+    results.push([false, name, err.message.split('\n')[0]]);
+    if (process.env.E2E_ONLY) console.error(err.stack);
+  } finally {
+    if (fd) await fd.close();
   }
 }
 
@@ -865,6 +1009,8 @@ await check('Bestwert am Satz in kg mit Komma („62,5“), bei „Bewegung redu
   assert.equal(await p.locator('.pr-burst-ring, .pr-burst-label').count(), 0, 'keine Animation');
   assert.match(await e.sets.nth(0).locator('.pr-badge').innerText(), /Gewichts-PR · 62,5 kg/i);
   assert.match(await p.locator('.toast').last().innerText(), /Neuer PR bei .*: 62,5 kg \(bisher 60 kg\)/);
+  // Zusammenfassung der zugeklappten Übung liest den Text mit Komma (vorher „– × 8“)
+  assert.match(await e.card.locator('.ex-sub').textContent(), /62,5 × 8/);
   await p.waitForTimeout(3300);
   await e.fill(1, 60, 12); await e.tick(1); await p.waitForTimeout(250);
   assert.match(await e.sets.nth(1).locator('.pr-badge').innerText(), /e1RM-PR · 84 kg/i);
@@ -1077,6 +1223,23 @@ await check('IRONLOG 4.0: Muskel-Heatmap, Scheibenrechner, Recap-Studio, Vorlage
   await top(p).locator('[data-match-idx="0"]').click(); await p.waitForTimeout(300);
   assert.ok(await p.locator('.nrow').count() >= 1);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+});
+
+await check('Kalorien mit Tausenderpunkt: Tagesziel „2.500“ und Schnell-Eintrag „1.200“ werden wie in der Vorschau gespeichert', async (p) => {
+  await open(p);
+  await putMeta(p, [['seenChangelogV2', true]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="plan"]'); await p.click('[data-act="plan-tab"][data-v="goals"]'); await p.waitForTimeout(250);
+  const kcal = p.locator('[data-change="nutri-goal"][data-set="base"][data-k="kcal"]');
+  await kcal.fill('2.500'); await kcal.press('Tab'); await p.waitForTimeout(300);
+  assert.equal(await kcal.inputValue(), '2500', 'Ziel 2500 kcal, nicht 3');
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(250);
+  await p.click('[data-act="nutri-quick"]'); await p.waitForTimeout(300);
+  await top(p).locator('[data-k="kcal"]').fill('1.200'); await p.waitForTimeout(200);
+  assert.match(await top(p).locator('.nimpact-add').innerText(), /1\.200 kcal \(48 %\)/);
+  await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('.nrow-end b').first().innerText(), '1.200', 'gespeichert wie angezeigt');
+  assert.match(await p.locator('.nmeter-goal').first().innerText(), /2\.500 kcal/);
 });
 
 await browser.close();

@@ -1,0 +1,355 @@
+/* ==========================================================================
+   IRONLOG · Design 5 „Pulse“ (ab 4.2.0)
+   --------------------------------------------------------------------------
+   Diese Datei wird als LETZTE geladen und legt das neue Erscheinungsbild über
+   die bestehenden Bausteine. Markup, Klassen und Funktionen bleiben gleich –
+   wer etwas am Aussehen ändern will, ändert es hier.
+
+   Leitlinien
+   · Inhalt vor Rahmen: Flächen ohne Konturen, Tiefe nur über Tonwert
+     (dunkel) bzw. weiche Schatten auf grauem Grund (hell, wie iOS/Android).
+   · Systemschrift: SF Pro auf dem iPhone, Roboto auf Android – keine Web-Fonts.
+     Große Zahlen in der gerundeten Variante (SF Pro Rounded), sonst Systemschrift.
+   · Große Titel wie in iOS-Apps, Abschnitts-Titel in normaler Schreibweise.
+   · Eine Akzentfarbe je Farbschema; vollflächig nur für die Hauptaktion,
+     den gewählten Tag und erledigte Sätze.
+   · Radien: 12 (Felder) · 16 (Kacheln) · 24 (Karten) · 28 (Sheets) · rund.
+   · Tippflächen ≥ 44 pt; Eingabefelder ≥ 16 px Schrift (kein iOS-Zoom).
+   ========================================================================== */
+
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI Variable Text", "Segoe UI", Roboto, "Google Sans Text", "Helvetica Neue", Arial, sans-serif;
+  --font-num: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI Variable Display", Roboto, "Google Sans", "Helvetica Neue", Arial, sans-serif;
+  --r-xs: 12px;
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 24px;
+  --r-xl: 28px;
+  --card-p: 18px;
+  --page-max: 680px;
+  --tabbar-h: 68px;
+  --gap-view: 20px;
+  /* gemeinsame Flächen-Schatten (dunkel: keine, die Tonwerte tragen die Tiefe) */
+  --elev-1: none;
+  --elev-2: 0 18px 40px -22px rgba(0, 0, 0, 0.9);
+  --card-shadow: none;
+  --inset-shadow: none;
+  --card-sheen: none;
+  --seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+}
+
+/* Standard „Graphit“: echtes Schwarz (OLED), Flächen in kühlem Grau-Stufen */
+:root:not([data-theme]), [data-theme="graphit"] {
+  --bg: #000000;
+  --surface: #121418;
+  --surface-2: #1c1f25;
+  --surface-3: #262a32;
+  --surface-4: #333844;
+  --sheet: #15181d;
+  --raised: #1e2128;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-2: rgba(255, 255, 255, 0.12);
+  --field-line: rgba(255, 255, 255, 0.10);
+  --ink-3: #8a93a1;
+  --seg-thumb: #3a404c;
+  --seg-thumb-card: #3a404c;
+  --tabbar-bg: rgba(28, 31, 37, 0.72);
+  --tabbar-solid: rgba(28, 31, 37, 0.97);
+  --bar-bg: rgba(0, 0, 0, 0.7);
+  --viz-grid: #1d2027;
+  --viz-axis: #2c313b;
+}
+
+/* Helle Schemata: grauer Grund, weiße Karten (wie die Systemeinstellungen von iOS und Android) */
+[data-theme="papier"] {
+  --bg: #f2f3f7;
+  --surface: #ffffff;
+  --surface-2: #eff1f5;
+  --surface-3: #e4e7ee;
+  --surface-4: #cdd3dd;
+  --sheet: #f7f8fa;
+  --raised: #ffffff;
+  --seg-thumb: #ffffff;
+  --seg-thumb-card: #ffffff;
+  --bar-bg: rgba(242, 243, 247, 0.8);
+  --bar-solid: rgba(242, 243, 247, 0.96);
+  --scrim: rgba(242, 243, 247, 0.94);
+  --scrim-0: rgba(242, 243, 247, 0);
+  --tabbar-bg: rgba(255, 255, 255, 0.78);
+  --tabbar-solid: rgba(255, 255, 255, 0.97);
+}
+[data-theme="sand"] {
+  --bg: #f3efe7;
+  --surface: #fffdf9;
+  --sheet: #f8f5ef;
+  --raised: #fffdf9;
+  --bar-bg: rgba(243, 239, 231, 0.82);
+  --bar-solid: rgba(243, 239, 231, 0.96);
+  --scrim: rgba(243, 239, 231, 0.94);
+  --scrim-0: rgba(243, 239, 231, 0);
+}
+[data-kind="light"] {
+  --elev-1: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 14px -6px rgba(15, 23, 42, 0.08);
+  --elev-2: 0 16px 36px -14px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --card-shadow: var(--elev-1);
+  --seg-shadow: 0 1px 3px rgba(15, 23, 42, 0.14), 0 0 0 0.5px rgba(15, 23, 42, 0.05);
+}
+
+/* ---------- Grundlagen ------------------------------------------------------ */
+body { font-family: var(--font); letter-spacing: -0.008em; -webkit-tap-highlight-color: transparent; }
+.view { gap: var(--gap-view); }
+.main { padding-top: 6px; }
+
+/* ---------- Kopfzeile: großer Titel ---------------------------------------- */
+.appbar-row { min-height: 60px; padding-top: 10px; padding-bottom: 6px; }
+.appbar-title { font-size: 2.125rem; font-weight: 800; letter-spacing: -0.04em; line-height: 1.1; }
+.appbar-sub { margin-top: 3px; color: var(--ink-2); font-size: 0.875rem; font-weight: 550; }
+.appbar.is-scrolled { border-bottom-color: var(--line-2); }
+.appbar-actions .icon-btn { background: var(--surface-2); color: var(--ink); width: 40px; height: 40px; position: relative; }
+.appbar-actions .icon-btn::after { content: ""; position: absolute; inset: -2px; }
+.appbar-actions .icon-btn .icon { width: 20px; height: 20px; }
+.appbar-extra { padding-bottom: 12px; }
+
+/* ---------- Tab-Leiste: schwebende Glasleiste mit Indikator-Kapsel ----------
+   Der Indikator sitzt (wie bei Material 3 und der iOS-Tabbar) nur hinter dem Symbol. */
+.tabbar {
+  width: min(calc(100% - 24px), 460px); padding: 6px; border-radius: 30px;
+  border: 0.5px solid var(--line-2);
+}
+/* Die Kapsel ist so breit wie eine Tab-Zelle (Prozent = Breite der Leiste, unabhängig von 100vw, Scrollbalken,
+   Querformat oder iPad) und wird per clip-path auf 58 pt hinter dem Symbol beschnitten. */
+.tabbar::after {
+  top: 9px; bottom: auto; left: 6px; width: calc((100% - 12px) / 5); height: 32px; border-radius: 0;
+  clip-path: inset(0 calc(50% - 29px) round 16px);
+  background: var(--accent-tint-2); box-shadow: none;
+}
+.tab-ico { position: relative; width: 58px; height: 32px; border-radius: 16px; }
+.tab { min-height: 54px; gap: 3px; color: var(--ink-3); font-size: 0.6875rem; font-weight: 650; }
+.tab.is-active { color: var(--ink); }
+.tab.is-active .tab-ico { color: var(--accent); }
+.tab .icon { width: 22px; height: 22px; }
+.tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body::after { height: calc(var(--tabbar-h) + var(--sab) + 40px); }
+
+/* ---------- Karten, Gruppen, Abschnitte -------------------------------------- */
+.card, .group, .view > .tiles {
+  background-color: var(--surface); background-image: none;
+  border: 0; border-radius: var(--r-lg); box-shadow: var(--card-shadow);
+}
+.card-title { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.02em; }
+.card-sub { color: var(--ink-3); font-size: 0.8125rem; }
+.section-title {
+  padding: 6px 4px 0; color: var(--ink); font-size: 1.25rem; font-weight: 750; letter-spacing: -0.025em;
+  text-transform: none; line-height: 1.25;
+}
+.overline { letter-spacing: 0.06em; font-weight: 650; }
+.tile--wide { border: 0; background: var(--surface-2); box-shadow: none; border-radius: var(--r-md); }
+.tile-value { font-family: var(--font-num); font-weight: 750; letter-spacing: -0.02em; }
+
+/* ---------- Buttons ------------------------------------------------------------ */
+.btn { font-weight: 650; letter-spacing: -0.01em; }
+.btn--primary { background: var(--accent); box-shadow: none; }
+.btn--primary:active:not(:disabled) { background: var(--accent-press); }
+.btn--soft { background: var(--surface-2); border: 0; box-shadow: none; }
+.card .btn--soft, .panel .btn--soft { background: var(--surface-2); }
+.card .btn--soft:active:not(:disabled), .panel .btn--soft:active:not(:disabled) { background: var(--surface-3); }
+.btn--lg { min-height: 54px; font-size: 1.0625rem; }
+.btn--xl { min-height: 58px; }
+.pill-btn { background: var(--surface-2); border: 0; box-shadow: none; font-weight: 650; }
+.pill-btn--accent { background: var(--accent-tint); color: var(--accent); }
+.icon-btn--soft { background: var(--surface-2); }
+
+/* ---------- Chips & Segmente ------------------------------------------------- */
+.chip { min-height: 40px; padding: 0 16px; background: var(--surface); color: var(--ink-2); font-weight: 600; box-shadow: var(--card-shadow); }
+.panel .chip, .card .chip { background: var(--surface-2); box-shadow: none; }
+.chip.is-active { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.chip.is-active .chip-check { color: var(--on-accent); }
+/* gewählte Chips (Ernährung, Portionen) auch in Karten/Sheets: dunkle Fläche statt surface-2 (sonst Text fast unsichtbar) */
+.chip.is-selected, .panel .chip.is-selected, .card .chip.is-selected { background: var(--ink); color: var(--on-ink); }
+.seg { padding: 3px; border: 0; border-radius: 14px; background: var(--surface-2); }
+.view .seg, .appbar .seg { background: var(--surface); box-shadow: var(--card-shadow); }
+.card .seg, .panel .seg { background: var(--surface-2); box-shadow: none; }
+.seg::before { border-radius: 11px; }
+.seg-btn { min-height: 44px; font-weight: 600; }
+/* Beim Wechsel der Segment-Anzahl (z. B. 4 → 2) gleitet die Kapsel kurz über den Rand hinaus – ohne Abschneiden
+   weitet Chrome auf Android dann die Seite (Tab-Leiste rutscht aus dem Bild). */
+.seg { overflow: hidden; }
+.seg-btn.is-active { font-weight: 700; }
+
+/* ---------- Felder --------------------------------------------------------------- */
+.input, .stepper-input { border: 1px solid transparent; background: var(--surface-2); border-radius: var(--r-xs); }
+.card .input, .panel .input { background: var(--surface-2); }
+.input:focus, .stepper-input:focus { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 4px var(--accent-tint); }
+.stepper-btn { border: 0; background: var(--surface-2); }
+.choice-opt span { border: 1px solid transparent; background: var(--surface-2); }
+.switch-row { border: 0; background: var(--surface-2); }
+.field-label { color: var(--ink-2); font-weight: 650; }
+
+/* ---------- Hinweise, Leer-Zustände, Abzeichen --------------------------------- */
+.notice { border: 0; background: var(--surface); box-shadow: var(--card-shadow); border-radius: var(--r-md); }
+.notice--success, .notice--warn, .notice--danger, .notice--ok { box-shadow: none; }
+.notice--success, .notice--ok { background: var(--accent-tint); }
+.notice--warn { background: var(--warn-tint); }
+.notice--danger { background: var(--danger-tint); }
+.empty-icon { width: 68px; height: 68px; background: var(--accent-tint); color: var(--accent); }
+.empty-icon .icon { width: 28px; height: 28px; }
+.empty-title { font-size: 1.1875rem; }
+.badge { font-weight: 700; }
+
+/* ---------- Listen (Einstellungs-Stil): farbige Symbol-Kacheln ---------------- */
+.row { min-height: 60px; gap: 14px; }
+.row + .row { box-shadow: none; position: relative; }
+.row + .row::before { content: ""; position: absolute; top: 0; right: 0; left: calc(var(--card-p) + 52px); height: 1px; background: var(--line); }
+.row-icon { width: 36px; height: 36px; border: 0; border-radius: 10px; background: var(--surface-3); color: var(--ink); box-shadow: none; }
+.row-icon--accent { background: var(--accent); color: var(--on-accent); }
+.row-icon--danger { background: var(--danger); color: var(--on-danger); }
+.row-icon--warn { background: var(--warn); color: #1d1300; }
+.row-icon--skip { background: var(--warn-tint); color: var(--warn); }
+.row-icon--sick { background: var(--sick-tint); color: var(--sick); }
+[data-kind="light"] .row-icon--warn { color: #ffffff; }
+.row-title { font-weight: 600; }
+button.row:active, label.row:active { background: var(--surface-2); }
+
+/* ---------- Sheets, Menüs, Toast -------------------------------------------------- */
+.panel { background: var(--sheet); border-radius: var(--r-xl) var(--r-xl) 0 0; border: 0; box-shadow: var(--elev-2); }
+.panel-grab i { width: 40px; height: 5px; border-radius: 3px; background: var(--surface-4); }
+.panel-title { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.03em; }
+.panel-foot { border-top: 0; box-shadow: 0 -1px 0 var(--line); }
+.pick-item, .confirm-list li { background: var(--surface); border-radius: var(--r-md); }
+[data-kind="light"] .pick-item, [data-kind="light"] .confirm-list li { box-shadow: var(--elev-1); }
+.pick-item.is-current { background: var(--accent-tint); box-shadow: inset 0 0 0 1.5px var(--accent-line); }
+.menu-item { border-radius: var(--r-md); }
+.confirm-icon { width: 60px; height: 60px; background: var(--accent-tint); color: var(--accent); }
+.toast { border-radius: 20px; box-shadow: var(--elev-2); font-weight: 600; }
+@media (min-width: 640px) and (min-height: 500px) { .panel { border-radius: var(--r-xl); } }
+
+/* ---------- Training: Woche als ein ruhiges Band mit runden Tagen ------------- */
+.days {
+  gap: 0; padding: 8px 6px; border-radius: var(--r-lg);
+  background: var(--surface); box-shadow: var(--card-shadow);
+}
+.day {
+  gap: 5px; padding: 4px 0; min-height: 0; border: 0; border-radius: var(--r-md);
+  background: transparent; box-shadow: none;
+}
+.day:active { transform: scale(0.92); }
+.day-wd { font-size: 0.6875rem; font-weight: 650; letter-spacing: 0.04em; color: var(--ink-3); }
+.day-num {
+  display: grid; place-items: center; width: min(38px, 100%); aspect-ratio: 1; border-radius: 50%;
+  font-size: 1.0625rem; font-weight: 700; line-height: 1;
+  transition: background-color var(--t-med) ease, color var(--t-med) ease, box-shadow var(--t-med) ease;
+}
+.day.is-today:not(.is-selected) { background: transparent; border: 0; }
+.day.is-today:not(.is-selected) .day-num { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
+.day.is-today .day-wd { color: var(--accent); }
+.day.is-selected { background: transparent; box-shadow: none; }
+.day.is-selected .day-wd { color: var(--ink); }
+.day.is-selected .day-num { background: var(--accent); color: var(--on-accent); font-weight: 800; }
+.day-mark { width: 6px; height: 6px; margin-top: 0; }
+.day.is-selected .day-mark.is-workout { background: var(--accent); opacity: 1; }
+.day.is-selected .day-mark.is-rest { background: var(--ink-3); opacity: 1; }
+.day.is-selected .day-mark.is-skip { background: var(--warn); opacity: 1; }
+.day.is-selected .day-mark.is-sick { background: var(--sick); opacity: 1; }
+.day.is-selected .day-mark.is-draft { box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.weekbar-label b { font-size: 1.125rem; font-weight: 800; }
+
+/* ---------- Training: Kopf der Einheit ------------------------------------------- */
+/* Kopf als „Hero“-Karte: weicher Akzent-Schein oben rechts hinter dem Fortschrittsring */
+.session-head {
+  padding: 18px 16px 18px var(--card-p); border-radius: var(--r-lg);
+  background: radial-gradient(120% 150% at 100% 0%, var(--accent-tint-2) 0%, transparent 58%), var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.session-title { font-size: 1.875rem; font-weight: 800; letter-spacing: -0.04em; }
+/* Ring größer zeichnen (das SVG skaliert mit), damit „von 100“ auch in SF Pro Rounded innen Platz hat;
+   in rem, damit er bei großer Systemschrift mitwächst */
+.session-figure { width: 5.25rem; height: 5.25rem; }
+.session-figure .ring { width: 5.25rem; height: 5.25rem; }
+.session-figure-text b { font-family: var(--font-num); font-size: 1.5rem; font-weight: 800; }
+.session-figure-text span { margin-top: 2px; font-size: 0.625rem; letter-spacing: 0.02em; white-space: nowrap; }
+/* Datumszeile über dem Titel in normaler Schreibweise: kürzer, bricht seltener um */
+.session-head .overline { color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; letter-spacing: -0.005em; text-transform: none; }
+.ring-track { stroke: var(--surface-2); }
+.workout-timer { border: 0; background: var(--surface); box-shadow: var(--card-shadow); font-family: var(--font-num); }
+.workout-timer.is-running { background: var(--accent-tint); box-shadow: none; }
+.workout-timer.is-paused { background: var(--warn-tint); box-shadow: none; }
+
+/* ---------- Training: Übungskarte & Sätze ---------------------------------------- */
+.ex-list { gap: 16px; }
+.ex-card { border: 0; position: relative; overflow: hidden; }
+.ex-card.is-done { background-image: none; box-shadow: var(--card-shadow), inset 0 0 0 1.5px var(--accent-line); }
+.ex-name { font-size: 1.1875rem; font-weight: 750; letter-spacing: -0.025em; }
+.ex-count { border: 0; background: var(--surface-2); font-family: var(--font-num); }
+.ex-count.is-done { background: var(--accent); color: var(--on-accent); }
+
+.machine-select .input { border: 0; background: var(--surface-2); }
+.unit-toggle { border: 0; background: var(--surface-2); }
+
+.set-head { border-bottom: 0; padding-bottom: 4px; }
+.set-rows { gap: 6px; }
+.set { border: 0; border-radius: var(--r-md); padding: 4px; }
+.set.is-done { background: var(--accent-wash); }
+.set-chip { border: 0; background: var(--surface-2); border-radius: 12px; font-family: var(--font-num); font-weight: 700; }
+.set-input {
+  height: 48px; border: 1.5px solid transparent; border-radius: 14px; background: var(--surface-2);
+  font-family: var(--font-num); font-size: 1.1875rem; font-weight: 700;
+}
+.set-input:focus { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 4px var(--accent-tint); }
+.set.is-done .set-input:not(:focus) { background: transparent; }
+.set-partial { height: 48px; border: 0; border-radius: 14px; background: var(--surface-2); font-family: var(--font-num); }
+.set-partial.is-ghost { border: 1.5px dashed var(--line-2); background: transparent; }
+.set-check { width: 46px; height: 46px; max-width: 46px; border: 0; background: var(--surface-2); color: var(--ink-3); }
+.set.is-done .set-check { background: var(--accent); box-shadow: none; color: var(--on-accent); }
+.add-set { border: 1.5px dashed var(--line-2); border-radius: 14px; min-height: 46px; font-weight: 650; }
+.drop-row .set-input { height: 44px; }
+
+.rest-icon { background: var(--accent-tint); color: var(--accent); }
+.rest-card.is-done { box-shadow: var(--card-shadow), inset 0 0 0 1.5px var(--accent-line); }
+
+/* ---------- Statistik, Ernährung, Telemetrie: einheitliche Flächen ------------- */
+.plan-day-toggle, .target-row, .nw-stat, .wg-card, .wg-fc { border-color: transparent; }
+.telem-kpi, .streak-bar-wrap, .tgoal, .hm-range, .hm-wrap, .hm-chip, .hm-detail, .hm-kpi,
+.log, .nmeter, .npower-btn, .lib-ex { border-color: transparent; }
+.npower-btn { background: var(--surface); box-shadow: var(--card-shadow); }
+.hm-chip.is-active, .hm-chip[aria-pressed="true"] { border-color: transparent; }
+.hm-chip { min-height: 40px; }   /* mit Trefferzone (::after, ±4) und Zeilenabstand ≥ 44 pt */
+
+/* ---------- Größere Bildschirme (Tablet, Querformat, Desktop) ----------------- */
+@media (min-width: 900px) {
+  :root { --page-max: 760px; --gutter: 24px; }
+  .appbar-title { font-size: 2.5rem; }
+}
+
+/* Sehr schmale Geräte (iPhone SE 1. Gen., kleine Android-Handys): Leiste breiter, Kapsel schmaler */
+@media (max-width: 360px) {
+  .tabbar { width: calc(100% - 12px); padding: 4px; }
+  .tabbar::after { top: 7px; left: 4px; width: calc((100% - 8px) / 5); clip-path: inset(0 calc(50% - 23px) round 16px); }
+  .tab-ico { width: 46px; }
+  .tab { font-size: 0.625rem; letter-spacing: -0.01em; }
+  .appbar-title { font-size: 1.875rem; }
+  .session-title { font-size: 1.625rem; }
+  .panel .chip { padding: 0 11px; gap: 4px; }
+}
+
+/* „Rot“ ist jetzt ein klares Rot (#ff5a64; vorher Korallrot #f56c6c – auf vielen Handys kaum von „Orange“ zu unterscheiden) */
+[data-theme="rot"] {
+  --accent: #ff5a64;
+  --accent-press: #e8404b;
+  --on-accent: #1f0404;
+  --accent-tint: rgba(255, 90, 100, 0.13);
+  --accent-tint-2: rgba(255, 90, 100, 0.24);
+  --accent-line: rgba(255, 90, 100, 0.45);
+  --accent-wash: rgba(255, 90, 100, 0.07);
+  --accent-fill: linear-gradient(180deg, #ff737b 0%, #ff5a64 100%);
+  --accent-glow: 0 8px 22px -10px rgba(255, 90, 100, 0.55);
+  --accent-bar: linear-gradient(90deg, #e8404b, #ff7d84);
+}
+
+/* Erzwungener Dunkelmodus (Chrome „Dunkles Design für Websites“, Android-WebView): „only“ meldet die Seite ab
+   (zusätzlich setzt applyTheme() <meta name="color-scheme" content="only …">). Samsung Internet ignoriert beides –
+   dafür steht unter Daten › Farbschema ein Hinweis. */
+:root { color-scheme: only dark; }
+[data-kind="light"] { color-scheme: only light; }
+
+/* „+0“ bei Teilwiederholungen: etwas kräftiger, damit es auf jedem Schema lesbar bleibt */
+.set-partial.is-zero { color: var(--ink-3); }

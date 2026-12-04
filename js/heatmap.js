@@ -238,7 +238,7 @@ export function renderHeatmapCard(data, { range = 'week', selectedId = 'Brust' }
             <button type="button" class="${cls('hm-chip', m.id === activeId && 'is-selected')}" data-act="hm-select" data-muscle="${m.id}">
               <i class="hm-chip-dot" style="background:${tierColors[ms.tier]}"></i>
               <span>${m.name}</span>
-              <span class="num" style="opacity:.75">${ms.sets}</span>
+              <span class="num">${ms.sets}</span>
             </button>`;
         })}
       </div>

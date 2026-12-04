@@ -48,8 +48,8 @@ describe('PWA Offline & Architektur-Integrität', () => {
 
     assert.ok(sw.includes(`const BUILD = '${APP_BUILD}'`));
     assert.ok(html.includes(`<meta name="ironlog-build" content="${APP_BUILD}">`));
-    assert.equal(APP_VERSION, '4.1.0');
-    assert.equal(APP_BUILD, '4.1.0-luxury');
+    assert.equal(APP_VERSION, '4.2.3');
+    assert.equal(APP_BUILD, '4.2.3-pulse');
   });
 
   test('Leitplanke: Kein Satzpausen- / Rest-Timer eingebaut', () => {
@@ -225,6 +225,15 @@ describe('Muskel-Heatmap & Recap', () => {
     assert.equal(recap.durationLabel, '45 Min.');
     assert.equal(recap.muscles[0].name, 'Brust');
   });
+
+  test('Recap: Bestwert einer inzwischen gelöschten Übung trägt ihren gespeicherten Namen', () => {
+    const entry = (sets) => ({ exerciseId: 'ex_weg', machineId: 'm_weg', exerciseName: 'Hackenschmidt', unit: 'kg', sets });
+    const before = { id: 'h1', date: '2026-11-20', timestamp: 1, splitName: 'Beine', isRestDay: false, entries: [entry([{ weight: 100, reps: 8, type: 'normal' }])] };
+    const now = { id: 'h2', date: '2026-11-27', timestamp: 2, splitName: 'Beine', isRestDay: false, entries: [entry([{ weight: 110, reps: 8, type: 'normal' }])] };
+    const recap = buildRecapData({ session: now, sessions: [before, now], exercises: INITIAL_EXERCISES, machines: INITIAL_MACHINES });
+    assert.equal(recap.prs.length, 1);
+    assert.equal(recap.prs[0].name, 'Hackenschmidt');
+  });
 });
 
 describe('Mahlzeiten-Vorlagen & Restbudget-Makro-Matcher', () => {
@@ -244,6 +253,18 @@ describe('Mahlzeiten-Vorlagen & Restbudget-Makro-Matcher', () => {
     const tot = templateTotals(list[0]);
     assert.equal(tot.kcal, 271.5);
     assert.equal(tot.protein, 50.9);
+  });
+
+  test('Vorlage aus Schnell-Einträgen: Summe wie im Tagebuch (1 Portion = 100 Recheneinheiten), nicht das Hundertfache', () => {
+    // So speichert „Schnell eintragen“: grams 100 je Portion, per100 = Werte der Portion
+    const [tpl] = normTemplateList([{ id: 't2', name: 'Kantine', items: [
+      { name: 'Döner', grams: 100, quick: true, per100: { kcal: 700, protein: 35 } },
+      { name: 'Ayran', grams: 200, quick: true, per100: { kcal: 60, protein: 3 } },
+      { name: 'Skyr', grams: 150, per100: { kcal: 63, protein: 11 } }
+    ] }]);
+    const tot = templateTotals(tpl);
+    assert.equal(tot.kcal, 700 + 120 + 94.5);
+    assert.equal(tot.protein, 35 + 6 + 16.5);
   });
 
   test('Restbudget-Matcher liefert passende Einzel- und Kombi-Vorschläge', () => {

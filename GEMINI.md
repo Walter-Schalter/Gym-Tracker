@@ -1,7 +1,7 @@
 # Projektregeln für IRONLOG
 
-- Dies ist eine Offline-Web-App (PWA) bestehend aus `index.html`, `sw.js` und `manifest.webmanifest`.
+- Dies ist eine Offline-Web-App (PWA). Aufbau (Dateien unter `css/`, `js/`, `sw.js` usw.): siehe Tabelle in `CLAUDE.md`.
 - Ignoriere den Ordner `android/` komplett.
-- Alle Funktionen, Designs und Logik bleiben direkt in der `index.html` – erstelle keine neuen Zusatzdateien.
+- Neue Dateien nur, wenn nötig – und dann in `sw.js` → `ASSETS` eintragen.
 - Verändere niemals die bestehende IndexedDB-Struktur (gespeicherte Trainingsdaten), ohne vorher ausdrücklich zu fragen.
 - Mache immer nur gezielte, kleine Änderungen genau an der angefragten Stelle. Schreibe niemals die gesamte `index.html` neu.

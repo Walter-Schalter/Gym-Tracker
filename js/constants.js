@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.1.0';
-export const APP_BUILD = '4.1.0-luxury';
+export const APP_VERSION = '4.2.3';
+export const APP_BUILD = '4.2.3-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,55 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.2.3',
+    date: '2026-12-04',
+    items: [
+      'Android: Nach Statistik › Verlauf und dann Ernährung wurde die Seite breiter als der Bildschirm und die Tab-Leiste rutschte aus dem Bild – behoben.',
+      'Gewählte Chips (z. B. „Kalorien“ in der Ernährungs-Übersicht, vorgewählte Portion) waren fast unsichtbar – jetzt wieder gut lesbar.',
+      'Farbige Hinweise (z. B. „Ungespeicherte Änderungen“) und die Symbole für Ausfall/Krank im Verlauf haben wieder ihre Farbe.',
+      'Rot etwas heller, damit Schrift in Rot überall gut lesbar ist; Zahlen an den Muskel-Chips der Heatmap kräftiger.',
+      'Fortschrittsring wächst mit großer Systemschrift mit; das Datum über dem Titel bricht nicht mehr mitten im Datum um.',
+      'Samsung Internet: Unter Daten › Farbschema steht jetzt, wie du den erzwungenen Dunkelmodus ausschaltest (den kann eine Website nicht selbst abschalten).',
+      'Tab-Leiste: die farbige Kapsel sitzt auf jedem Gerät genau hinter dem Symbol; Bereichs-Umschalter mit 44-pt-Tippfläche.'
+    ]
+  },
+  {
+    v: '4.2.2',
+    date: '2026-12-04',
+    items: [
+      'Farbschema „Rot“ ist jetzt ein klares Rot – vorher war es auf vielen Handys kaum von „Orange“ zu unterscheiden.',
+      'Training: Ohne Einstellungs-Notiz bleibt die Zeile unter dem Gerät jetzt ausgeblendet. Eine Notiz legst du über „…“ › „Einstellung notieren“ an – danach steht sie wie gewohnt unter dem Gerät.',
+      'Android: Browser mit erzwungenem Dunkelmodus (z. B. Samsung Internet) färben IRONLOG nicht mehr selbst um – helle Schemata bleiben hell, Farben bleiben echt.'
+    ]
+  },
+  {
+    v: '4.2.1',
+    date: '2026-12-04',
+    items: [
+      'Training: Im Fortschrittsring passt „von 11“ wieder ganz hinein (Ring etwas größer), und die Datumszeile über dem Titel steht in normaler Schreibweise, damit sie seltener umbricht.'
+    ]
+  },
+  {
+    v: '4.2.0',
+    date: '2026-12-04',
+    items: [
+      'Neues Design „Pulse“: große Titel, ruhige Flächen ohne Rahmen, runde Zahlen-Schrift (SF Pro Rounded auf dem iPhone, Roboto auf Android) und eine schwebende Tab-Leiste mit Kapsel hinter dem aktiven Symbol.',
+      'Training: die Woche als ruhiges Band mit runden Tagen, der Kopf der Einheit als Karte mit Akzent-Schein, größere Eingabefelder und Haken in den Sätzen.',
+      'Listen wie in den Systemeinstellungen (farbige Symbol-Kacheln), helle Farbschemata mit grauem Grund und weißen Karten, Sheets mit runderen Ecken.',
+      'Alle Funktionen, Daten und Farbschemata bleiben unverändert.'
+    ]
+  },
+  {
+    v: '4.1.1',
+    date: '2026-12-03',
+    items: [
+      'Kalorien mit Tausenderpunkt („2.500“) werden als Tagesziel und im Schnell-Eintrag richtig gespeichert – vorher wurden daraus 3 bzw. 1,2 kcal.',
+      'Zugeklappte Übungen zeigen Kommagewichte wie 62,5 korrekt statt „–“.',
+      'Mahlzeiten-Vorlagen aus Schnell-Einträgen zeigen die richtige Summe (vorher 100-fach).',
+      'Open Food Facts: „Packung“ wird auch angeboten, wenn das Produkt keine Portionsgröße hat. Recap: Bestwerte gelöschter Übungen tragen ihren Namen.'
+    ]
+  },
   {
     v: '4.1.0',
     date: '2026-12-02',
