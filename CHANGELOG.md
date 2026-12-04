@@ -2,6 +2,10 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.3.0 – 04.12.2026
+- **Ernährung – Daily Creatine Haken:** Direkt im Tagesstand abhakbar (pro Tag unabhängig speicherbar, inkl. Backup und Anzeige in der Übersicht).
+- **Ruhigeres & farbenfroheres Design:** Harmonische Partnerfarben je Farbschema, dezenter Lichtschimmer im Hintergrund, zweifarbige Verläufe auf Fortschrittsringen, Diagrammen, Makro- und Volumenbalken sowie sanftere Übergänge bei Tab-Wechseln und Sheets.
+
 ## 4.2.3 – 04.12.2026
 Prüfung aller Arbeiten vom 04.12. durch einen unabhängigen Prüf-Agenten; nur bestätigte Funde behoben, je mit Browser-Test:
 - **Seite zu breit / Tab-Leiste weg (Android):** Wechsel Statistik › Verlauf → Ernährung weitete den Layout-Viewport auf

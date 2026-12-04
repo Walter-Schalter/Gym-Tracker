@@ -10931,7 +10931,7 @@ function bodyFigureMarkup({ inStats = false } = {}) {
   const svg = `
     <svg class="bfig-svg" viewBox="0 0 ${VW} 300" role="img" aria-label="Körperfigur nach deinen Maßen">
       <defs>
-        <linearGradient id="bfigGrad" gradientUnits="userSpaceOnUse" x1="0" y1="10" x2="0" y2="290"><stop offset="0" stop-color="var(--accent)" stop-opacity="1"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".25"/></linearGradient>
+        <linearGradient id="bfigGrad" gradientUnits="userSpaceOnUse" x1="0" y1="10" x2="0" y2="290"><stop offset="0" stop-color="var(--accent)" stop-opacity=".95"/><stop offset="1" stop-color="var(--accent-2)" stop-opacity=".28"/></linearGradient>
         <clipPath id="bfigClipBody"><path d="${g.body}"/></clipPath>
         <clipPath id="bfigClipArms"><path d="${g.armL}"/><path d="${g.armR}"/></clipPath>
         <filter id="bfigSoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6"/></filter>

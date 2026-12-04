@@ -67,7 +67,7 @@
   margin-left: 4px;
   padding: 3px 8px;
   border-radius: var(--r-full);
-  background: var(--accent-tint);
+  background: var(--pill-grad);
   border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
   color: var(--accent);
   font-size: 0.6875rem;
@@ -107,7 +107,7 @@
   background: var(--seg-thumb-card);
   box-shadow: var(--seg-shadow);
   transform: translate3d(calc(var(--seg-i, 0) * 100%), 0, 0);
-  transition: transform 280ms var(--ease-spring);
+  transition: transform 340ms var(--ease-spring);
   pointer-events: none;
 }
 .body-viz-btn {
@@ -157,7 +157,7 @@
   background: var(--seg-thumb-card);
   box-shadow: var(--seg-shadow);
   transform: translate3d(calc(var(--seg-i, 0) * 100%), 0, 0);
-  transition: transform 280ms var(--ease-spring);
+  transition: transform 340ms var(--ease-spring);
   pointer-events: none;
 }
 .hm-range-btn {
@@ -362,8 +362,8 @@
 .streak-bar {
   width: 100%;
   border-radius: 4px;
-  background: var(--accent);
-  transition: height 320ms var(--ease-out);
+  background: linear-gradient(180deg, var(--accent-2) 0%, var(--accent) 100%);
+  transition: height 420ms var(--ease-out);
 }
 .streak-bar.is-empty { background: var(--surface-3); height: 3px !important; }
 .streak-wk { font-size: 0.625rem; color: var(--ink-3); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -385,8 +385,8 @@
   overflow: hidden;
   display: flex;
 }
-.sym-fill-a { background: var(--accent); height: 100%; transition: width 420ms var(--ease-out); }
-.sym-fill-b { background: var(--c-carbs, #6fb1ff); height: 100%; transition: width 420ms var(--ease-out); }
+.sym-fill-a { background: var(--accent-bar); height: 100%; transition: width 520ms var(--ease-out); }
+.sym-fill-b { background: var(--grad-carbs); height: 100%; transition: width 520ms var(--ease-out); }
 
 /* ---------- Workout Recap Studio ------------------------------------------- */
 .recap-banner {
@@ -397,7 +397,7 @@
   padding: 14px 16px;
   border-radius: var(--r-lg);
   background-color: var(--surface);
-  background-image: linear-gradient(135deg, var(--accent-wash), transparent 65%), var(--card-sheen);
+  background-image: var(--done-wash), var(--card-sheen);
   border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
   box-shadow: var(--card-shadow);
 }
@@ -426,7 +426,7 @@
   background: var(--seg-thumb-card);
   box-shadow: var(--seg-shadow);
   transform: translate3d(calc(var(--seg-i, 0) * 100%), 0, 0);
-  transition: transform 280ms var(--ease-spring);
+  transition: transform 340ms var(--ease-spring);
   pointer-events: none;
 }
 .recap-style-btn {
@@ -485,7 +485,7 @@
   font-size: 0.8125rem;
   font-weight: 650;
   white-space: nowrap;
-  transition: background-color var(--t-fast) ease, transform var(--t-fast) var(--ease-out);
+  transition: background-color var(--t-med) ease, border-color var(--t-med) ease, transform var(--t-fast) var(--ease-out);
 }
 .npower-btn .icon { width: 16px; height: 16px; color: var(--accent); flex: none; }
 .npower-btn:active { background: var(--surface-2); transform: scale(0.98); }

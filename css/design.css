@@ -34,7 +34,6 @@
   --elev-2: 0 18px 40px -22px rgba(0, 0, 0, 0.9);
   --card-shadow: none;
   --inset-shadow: none;
-  --card-sheen: none;
   --seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
 }
 
@@ -121,7 +120,8 @@ body { font-family: var(--font); letter-spacing: -0.008em; -webkit-tap-highlight
 .tabbar::after {
   top: 9px; bottom: auto; left: 6px; width: calc((100% - 12px) / 5); height: 32px; border-radius: 0;
   clip-path: inset(0 calc(50% - 29px) round 16px);
-  background: var(--accent-tint-2); box-shadow: none;
+  background: var(--pill-grad); box-shadow: none;
+  transition: transform 360ms var(--ease-spring);
 }
 .tab-ico { position: relative; width: 58px; height: 32px; border-radius: 16px; }
 .tab { min-height: 54px; gap: 3px; color: var(--ink-3); font-size: 0.6875rem; font-weight: 650; }
@@ -133,7 +133,7 @@ body::after { height: calc(var(--tabbar-h) + var(--sab) + 40px); }
 
 /* ---------- Karten, Gruppen, Abschnitte -------------------------------------- */
 .card, .group, .view > .tiles {
-  background-color: var(--surface); background-image: none;
+  background-color: var(--surface); background-image: var(--card-sheen);
   border: 0; border-radius: var(--r-lg); box-shadow: var(--card-shadow);
 }
 .card-title { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.02em; }
@@ -148,7 +148,7 @@ body::after { height: calc(var(--tabbar-h) + var(--sab) + 40px); }
 
 /* ---------- Buttons ------------------------------------------------------------ */
 .btn { font-weight: 650; letter-spacing: -0.01em; }
-.btn--primary { background: var(--accent); box-shadow: none; }
+.btn--primary { background: var(--accent) var(--accent-fill); box-shadow: var(--accent-sheen), var(--accent-glow); }
 .btn--primary:active:not(:disabled) { background: var(--accent-press); }
 .btn--soft { background: var(--surface-2); border: 0; box-shadow: none; }
 .card .btn--soft, .panel .btn--soft { background: var(--surface-2); }
@@ -201,7 +201,7 @@ body::after { height: calc(var(--tabbar-h) + var(--sab) + 40px); }
 .row + .row { box-shadow: none; position: relative; }
 .row + .row::before { content: ""; position: absolute; top: 0; right: 0; left: calc(var(--card-p) + 52px); height: 1px; background: var(--line); }
 .row-icon { width: 36px; height: 36px; border: 0; border-radius: 10px; background: var(--surface-3); color: var(--ink); box-shadow: none; }
-.row-icon--accent { background: var(--accent); color: var(--on-accent); }
+.row-icon--accent { background: var(--accent) var(--accent-fill); color: var(--on-accent); }
 .row-icon--danger { background: var(--danger); color: var(--on-danger); }
 .row-icon--warn { background: var(--warn); color: #1d1300; }
 .row-icon--skip { background: var(--warn-tint); color: var(--warn); }
@@ -211,7 +211,7 @@ body::after { height: calc(var(--tabbar-h) + var(--sab) + 40px); }
 button.row:active, label.row:active { background: var(--surface-2); }
 
 /* ---------- Sheets, Menüs, Toast -------------------------------------------------- */
-.panel { background: var(--sheet); border-radius: var(--r-xl) var(--r-xl) 0 0; border: 0; box-shadow: var(--elev-2); }
+.panel { background-color: var(--sheet); background-image: var(--card-sheen); border-radius: var(--r-xl) var(--r-xl) 0 0; border: 0; box-shadow: var(--elev-2); }
 .panel-grab i { width: 40px; height: 5px; border-radius: 3px; background: var(--surface-4); }
 .panel-title { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.03em; }
 .panel-foot { border-top: 0; box-shadow: 0 -1px 0 var(--line); }
@@ -257,7 +257,7 @@ button.row:active, label.row:active { background: var(--surface-2); }
 /* Kopf als „Hero“-Karte: weicher Akzent-Schein oben rechts hinter dem Fortschrittsring */
 .session-head {
   padding: 18px 16px 18px var(--card-p); border-radius: var(--r-lg);
-  background: radial-gradient(120% 150% at 100% 0%, var(--accent-tint-2) 0%, transparent 58%), var(--surface);
+  background: radial-gradient(120% 150% at 100% 0%, var(--accent-tint-2) 0%, color-mix(in srgb, var(--accent-2) 10%, transparent) 44%, transparent 70%), var(--surface);
   box-shadow: var(--card-shadow);
 }
 .session-title { font-size: 1.875rem; font-weight: 800; letter-spacing: -0.04em; }
@@ -277,7 +277,7 @@ button.row:active, label.row:active { background: var(--surface-2); }
 /* ---------- Training: Übungskarte & Sätze ---------------------------------------- */
 .ex-list { gap: 16px; }
 .ex-card { border: 0; position: relative; overflow: hidden; }
-.ex-card.is-done { background-image: none; box-shadow: var(--card-shadow), inset 0 0 0 1.5px var(--accent-line); }
+.ex-card.is-done { background-image: linear-gradient(160deg, color-mix(in srgb, var(--accent) 8%, transparent) 0%, color-mix(in srgb, var(--accent-2) 4.5%, transparent) 55%, transparent 100%); box-shadow: var(--card-shadow), inset 0 0 0 1.5px var(--accent-line); }
 .ex-name { font-size: 1.1875rem; font-weight: 750; letter-spacing: -0.025em; }
 .ex-count { border: 0; background: var(--surface-2); font-family: var(--font-num); }
 .ex-count.is-done { background: var(--accent); color: var(--on-accent); }
@@ -288,7 +288,7 @@ button.row:active, label.row:active { background: var(--surface-2); }
 .set-head { border-bottom: 0; padding-bottom: 4px; }
 .set-rows { gap: 6px; }
 .set { border: 0; border-radius: var(--r-md); padding: 4px; }
-.set.is-done { background: var(--accent-wash); }
+.set.is-done { background-color: transparent; background-image: var(--done-wash); }
 .set-chip { border: 0; background: var(--surface-2); border-radius: 12px; font-family: var(--font-num); font-weight: 700; }
 .set-input {
   height: 48px; border: 1.5px solid transparent; border-radius: 14px; background: var(--surface-2);
@@ -299,8 +299,8 @@ button.row:active, label.row:active { background: var(--surface-2); }
 .set-partial { height: 48px; border: 0; border-radius: 14px; background: var(--surface-2); font-family: var(--font-num); }
 .set-partial.is-ghost { border: 1.5px dashed var(--line-2); background: transparent; }
 .set-check { width: 46px; height: 46px; max-width: 46px; border: 0; background: var(--surface-2); color: var(--ink-3); }
-.set.is-done .set-check { background: var(--accent); box-shadow: none; color: var(--on-accent); }
-.add-set { border: 1.5px dashed var(--line-2); border-radius: 14px; min-height: 46px; font-weight: 650; }
+.set.is-done .set-check { background: var(--accent) var(--accent-fill); box-shadow: var(--accent-sheen), var(--accent-glow); color: var(--on-accent); }
+.add-set { border: 1.5px dashed color-mix(in srgb, var(--ink-3) 26%, transparent); border-radius: 14px; min-height: 46px; font-weight: 650; }
 .drop-row .set-input { height: 44px; }
 
 .rest-icon { background: var(--accent-tint); color: var(--accent); }
@@ -310,7 +310,7 @@ button.row:active, label.row:active { background: var(--surface-2); }
 .plan-day-toggle, .target-row, .nw-stat, .wg-card, .wg-fc { border-color: transparent; }
 .telem-kpi, .streak-bar-wrap, .tgoal, .hm-range, .hm-wrap, .hm-chip, .hm-detail, .hm-kpi,
 .log, .nmeter, .npower-btn, .lib-ex { border-color: transparent; }
-.npower-btn { background: var(--surface); box-shadow: var(--card-shadow); }
+.npower-btn { background-color: var(--surface); background-image: var(--card-sheen); box-shadow: var(--card-shadow); }
 .hm-chip.is-active, .hm-chip[aria-pressed="true"] { border-color: transparent; }
 .hm-chip { min-height: 40px; }   /* mit Trefferzone (::after, ±4) und Zeilenabstand ≥ 44 pt */
 
@@ -334,15 +334,17 @@ button.row:active, label.row:active { background: var(--surface-2); }
 /* „Rot“ ist jetzt ein klares Rot (#ff5a64; vorher Korallrot #f56c6c – auf vielen Handys kaum von „Orange“ zu unterscheiden) */
 [data-theme="rot"] {
   --accent: #ff5a64;
+  --accent-2: #fb923c;
   --accent-press: #e8404b;
   --on-accent: #1f0404;
   --accent-tint: rgba(255, 90, 100, 0.13);
   --accent-tint-2: rgba(255, 90, 100, 0.24);
   --accent-line: rgba(255, 90, 100, 0.45);
   --accent-wash: rgba(255, 90, 100, 0.07);
-  --accent-fill: linear-gradient(180deg, #ff737b 0%, #ff5a64 100%);
+  --accent-fill: linear-gradient(135deg, #ff737b 0%, #ff5a64 50%, #fb923c 100%);
   --accent-glow: 0 8px 22px -10px rgba(255, 90, 100, 0.55);
-  --accent-bar: linear-gradient(90deg, #e8404b, #ff7d84);
+  --accent-bar: linear-gradient(90deg, #e8404b 0%, #ff5a64 48%, #fb923c 100%);
+  --ambient-bg: radial-gradient(120% 420px at 16% -70px, rgba(255, 90, 100, 0.095) 0%, transparent 68%), radial-gradient(110% 380px at 86% -50px, rgba(251, 146, 60, 0.075) 0%, transparent 65%);
 }
 
 /* Erzwungener Dunkelmodus (Chrome „Dunkles Design für Websites“, Android-WebView): „only“ meldet die Seite ab

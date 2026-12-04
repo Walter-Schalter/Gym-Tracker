@@ -6,7 +6,7 @@
 import { DAY_MS, MONTHS_SHORT } from './constants.js';
 import { clamp, esc, fmtDate } from './utils.js';
 
-export const VIZ_COLORS = ['var(--accent)', '#60a5fa', '#c084fc', '#f59e0b', '#f472b6', '#2dd4bf', '#818cf8', '#fb7185'];
+export const VIZ_COLORS = ['var(--accent)', '#38bdf8', '#f472b6', '#fbbf24', '#2dd4bf', '#fb923c', '#a3e635', '#fb7185'];
 export const vizColor = (slot) => VIZ_COLORS[slot % VIZ_COLORS.length];
 
 function niceStep(span, target) {
@@ -113,10 +113,18 @@ function drawLineChart(host) {
 
   let svg = `<svg viewBox="0 0 ${W} ${H}" height="${H}" aria-hidden="true">`;
   if (single) {
-    svg += `<defs><linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">`
-      + `<stop offset="0%" stop-color="${series[0].color}" stop-opacity="0.18"/>`
-      + `<stop offset="100%" stop-color="${series[0].color}" stop-opacity="0"/>`
-      + `</linearGradient></defs>`;
+    const c2 = series[0].color === 'var(--accent)' ? 'var(--accent-2)' : series[0].color;
+    svg += `<defs>`
+      + `<linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">`
+      + `<stop offset="0%" stop-color="${series[0].color}" stop-opacity="0.22"/>`
+      + `<stop offset="55%" stop-color="${c2}" stop-opacity="0.07"/>`
+      + `<stop offset="100%" stop-color="${c2}" stop-opacity="0"/>`
+      + `</linearGradient>`
+      + `<linearGradient id="${gradId}_ln" gradientUnits="userSpaceOnUse" x1="${mL}" y1="0" x2="${W - mR}" y2="0">`
+      + `<stop offset="0%" stop-color="${series[0].color}"/>`
+      + `<stop offset="100%" stop-color="${c2}"/>`
+      + `</linearGradient>`
+      + `</defs>`;
   }
 
   y.ticks.forEach((v, i) => {
@@ -138,7 +146,7 @@ function drawLineChart(host) {
       const base = r1(sy(y.lo));
       svg += `<path d="${d}L${pts[pts.length - 1][0]} ${base}L${pts[0][0]} ${base}Z" fill="url(#${gradId})"/>`;
     }
-    if (pts.length > 1) svg += `<path class="chart-line" d="${d}" stroke="${s.color}"/>`;
+    if (pts.length > 1) svg += `<path class="chart-line" d="${d}" stroke="${single ? `url(#${gradId}_ln)` : s.color}"/>`;
     const dense = pts.length > 26;
     pts.forEach((p, i) => {
       if (dense && i !== pts.length - 1) return;
