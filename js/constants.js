@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.3.0';
-export const APP_BUILD = '4.3.0-pulse';
+export const APP_VERSION = '4.4.0';
+export const APP_BUILD = '4.4.0-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,15 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.4.0',
+    date: '2026-12-04',
+    items: [
+      'Ernährung – Daily-Menü (statt Vorlagen & Einzel-Creatine): Eigene Haken wie Creatine, Omega 3 oder Vitamin D mit freiem Rhythmus (täglich, alle X Tage oder bestimmte Wochentage) anlegen – fällige Termine laufen automatisch weiter und werden erst am jeweiligen Tag zum Abhaken freigegeben.',
+      'Ernährung – Mahlzeiten-Serie: Kleine Flamme direkt neben dem Datum zeigt, wie viele Tage am Stück du bereits Mahlzeiten getrackt hast.',
+      'Tab-Leiste: Wieder die ruhige, umschlossene Kapsel um Symbol und Beschriftung aus ironlog-test.'
+    ]
+  },
   {
     v: '4.3.0',
     date: '2026-12-04',

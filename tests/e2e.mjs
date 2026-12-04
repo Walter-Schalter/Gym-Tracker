@@ -1182,7 +1182,7 @@ await check('Scanner: Kamera geht aus, auch wenn er beim Umschalten auf die iPho
   }
 });
 
-await check('IRONLOG 4.0: Muskel-Heatmap, Scheibenrechner, Recap-Studio, Vorlagen & Matcher', async (p) => {
+await check('IRONLOG 4.0: Muskel-Heatmap, Scheibenrechner, Recap-Studio, Daily & Matcher', async (p) => {
   await open(p);
   await putMeta(p, [
     ['seenChangelogV2', true],
@@ -1216,7 +1216,7 @@ await check('IRONLOG 4.0: Muskel-Heatmap, Scheibenrechner, Recap-Studio, Vorlage
   await p.locator('.hm-chip[data-muscle="Rücken"]').click(); await p.waitForTimeout(200);
   assert.match(await p.locator('.hm-detail-head h3').innerText(), /Rücken/);
 
-  // 3) Ernährung: Vorlagen & Restbudget-Matcher
+  // 3) Ernährung: Restbudget-Matcher
   await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(250);
   await p.locator('[data-act="nutri-matcher"]').click(); await p.waitForTimeout(300);
   assert.ok(await top(p).locator('.matcher-card').count() >= 1);
@@ -1240,6 +1240,57 @@ await check('Kalorien mit Tausenderpunkt: Tagesziel „2.500“ und Schnell-Eint
   await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(300);
   assert.equal(await p.locator('.nrow-end b').first().innerText(), '1.200', 'gespeichert wie angezeigt');
   assert.match(await p.locator('.nmeter-goal').first().innerText(), /2\.500 kcal/);
+});
+
+await check('Ernährung: Daily-Menü ersetzt Vorlagen (Alle 2 Tage sperrt Zwischentag) & Mahlzeiten-Serie zählt mit', async (p) => {
+  await open(p); await closeChangelog(p);
+  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(250);
+
+  // Vorlagen-Knopf und Einzel-Creatine-Zeile sind entfernt; Daily-Knopf & Serien-Symbol stehen bereit
+  assert.equal(await p.locator('[data-act="nutri-templates"]').count(), 0);
+  assert.equal(await p.locator('.ncreatine').count(), 0);
+  assert.equal(await p.locator('.nstreak').innerText(), '0');
+  assert.match(await p.locator('[data-act="nutri-dailies"]').innerText(), /Daily\s+0\/1/);
+
+  // Daily öffnen -> Creatine abhaken -> eigenen Haken „Omega 3“ (Alle 2 Tage, Start vorgestern) anlegen
+  await p.click('[data-act="nutri-dailies"]'); await p.waitForTimeout(300);
+  await top(p).locator('[data-daily-toggle="daily_creatine"]').click(); await p.waitForTimeout(200);
+  assert.match(await p.locator('[data-act="nutri-dailies"]').innerText(), /Daily\s+1\/1/);
+
+  const twoDaysAgo = await p.evaluate(() => {
+    const d = new Date(); d.setDate(d.getDate() - 2);
+    return d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+  });
+  await top(p).locator('[data-daily-add]').click(); await p.waitForTimeout(300);
+  await top(p).locator('[data-daily-suggest="Omega 3"]').click();
+  await top(p).locator('[data-daily-sched="interval"]').click();
+  await top(p).locator('input[name="startDate"]').fill(twoDaysAgo);
+  await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(300);
+
+  // Heute (Tag +2) ist Omega 3 fällig & abhakbar
+  const om3Due = top(p).locator('.ndaily-row:not(.is-locked)', { hasText: 'Omega 3' });
+  assert.equal(await om3Due.count(), 1);
+  await om3Due.locator('[data-daily-toggle]').click(); await p.waitForTimeout(200);
+  assert.match(await p.locator('[data-act="nutri-dailies"]').innerText(), /Daily\s+2\/2/);
+  await top(p).locator('[data-act="layer-close"]').first().click(); await p.waitForTimeout(250);
+
+  // Gestern (Tag +1) ist Omega 3 gesperrt & nicht abhakbar
+  await p.click('[data-act="nutri-day"][data-dir="-1"]'); await p.waitForTimeout(250);
+  await p.click('[data-act="nutri-dailies"]'); await p.waitForTimeout(300);
+  const om3Locked = top(p).locator('.ndaily-row.is-locked', { hasText: 'Omega 3' });
+  assert.equal(await om3Locked.count(), 1);
+  assert.equal(await om3Locked.locator('.ndaily-main').isDisabled(), true);
+  assert.match(await om3Locked.innerText(), /Wieder: Heute/);
+  await top(p).locator('[data-act="layer-close"]').first().click(); await p.waitForTimeout(250);
+
+  // Zurück zu Heute -> Mahlzeit eintragen -> Serie springt auf 1 (heute aktiv)
+  await p.click('[data-act="nutri-today"]'); await p.waitForTimeout(250);
+  await p.click('[data-act="nutri-quick"]'); await p.waitForTimeout(300);
+  await top(p).locator('#nq-name').fill('Skyr');
+  await top(p).locator('[data-k="kcal"]').fill('150');
+  await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('.nstreak.is-today').innerText(), '1');
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
 });
 
 await browser.close();

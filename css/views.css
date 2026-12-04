@@ -448,7 +448,23 @@ button.unit-toggle:active { background: var(--surface-3); transform: scale(0.96)
 .field-label small { color: var(--ink-3); font-size: 0.6875rem; font-weight: 500; margin-left: 4px; }
 
 /* Tagesleiste */
+.nutri-daybar .weekbar-label { align-items: center; gap: 6px 8px; }
 .nutri-daybar .weekbar-label b { font-size: 1.125rem; }
+.nstreak {
+  position: relative; display: inline-flex; align-items: center; gap: 3px;
+  height: 26px; padding: 0 9px 0 7px; border-radius: var(--r-full);
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2);
+  font-size: 0.75rem; font-weight: 750; line-height: 1; white-space: nowrap;
+  transition: background-color var(--t-med) ease, border-color var(--t-med) ease, color var(--t-med) ease, transform var(--t-fast) var(--ease-out);
+}
+.nstreak::after { content: ""; position: absolute; inset: -9px -4px; }
+.nstreak > span { color: inherit; font-size: inherit; font-weight: inherit; overflow: visible; }
+.nstreak .icon { width: 13px; height: 13px; flex: none; color: var(--ink-3); }
+.nstreak.is-on { color: var(--ink); }
+.nstreak.is-on .icon { color: var(--warn); }
+.nstreak.is-today { background: var(--warn-tint); border-color: color-mix(in srgb, var(--warn) 34%, transparent); color: var(--warn); }
+.nstreak.is-today .icon { color: var(--warn); }
+.nstreak:active { transform: scale(0.94); }
 
 /* Tagesstand: zwei gleich hohe Ring-Kacheln (antippbar für Details) + drei schlanke Makro-Balken */
 .nsum { padding: var(--card-p); display: flex; flex-direction: column; gap: 16px; }
@@ -520,38 +536,68 @@ button.unit-toggle:active { background: var(--surface-3); transform: scale(0.96)
 .nsum-hint span { flex: 1; }
 .nsum-hint .icon { width: 18px; height: 18px; }
 
-/* Daily Creatine Haken im Tagesstand */
-.ncreatine {
-  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px;
-  padding: 10px 14px; border-radius: var(--r-md);
+/* Daily-Menü (benutzerdefinierte Haken & Rhythmus) */
+.ndaily-list { display: flex; flex-direction: column; gap: 8px; }
+.ndaily-sec-label { margin: 14px 4px 2px; }
+.ndaily-empty-due {
+  padding: 12px 14px; border-radius: var(--r-md);
+  background: var(--surface-2); color: var(--ink-2); font-size: 0.875rem;
+}
+.ndaily-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 6px 6px 8px; border-radius: var(--r-md);
   background: var(--surface-2); border: 1px solid var(--line); box-shadow: var(--inset-shadow);
-  text-align: left;
-  transition: background var(--t-med) ease, border-color var(--t-med) ease, transform var(--t-fast) var(--ease-out);
+  transition: background var(--t-med) ease, border-color var(--t-med) ease;
 }
-.ncreatine:active { transform: scale(0.985); background: var(--surface-3); }
-.ncreatine-ico {
-  flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-sm);
-  background: var(--surface-3); color: var(--ink-3);
-  transition: background-color var(--t-med) ease, color var(--t-med) ease;
+.ndaily-row.is-done { background: var(--done-wash); border-color: color-mix(in srgb, var(--accent) 36%, var(--line)); }
+.ndaily-row.is-locked { background: var(--surface); border-style: dashed; border-color: var(--line-2); box-shadow: none; }
+.ndaily-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px;
+  min-height: 48px; padding: 6px; border-radius: var(--r-sm); text-align: left;
+  transition: transform var(--t-fast) var(--ease-out);
 }
-.ncreatine-ico .icon { width: 17px; height: 17px; }
-.ncreatine-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.ncreatine-title { color: var(--ink); font-size: 0.9375rem; font-weight: 650; line-height: 1.2; }
-.ncreatine-sub { color: var(--ink-3); font-size: 0.75rem; font-weight: 600; line-height: 1.25; transition: color var(--t-med) ease; }
-.ncreatine-check {
-  flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+.ndaily-main:active:not(:disabled) { transform: scale(0.985); }
+.ndaily-main:disabled { opacity: 0.72; cursor: not-allowed; }
+.ndaily-check {
+  flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
   border: 1.5px solid var(--field-line); color: var(--on-accent);
   transition: background var(--t-med) ease, border-color var(--t-med) ease, transform var(--t-med) var(--ease-spring);
 }
-.ncreatine-check .icon { width: 14px; height: 14px; stroke-width: 2.6; }
-.ncreatine.is-done { background: var(--done-wash); border-color: color-mix(in srgb, var(--accent) 36%, var(--line)); }
-.ncreatine.is-done:active { background: var(--accent-tint); }
-.ncreatine.is-done .ncreatine-ico { background: var(--pill-grad); color: var(--accent); }
-.ncreatine.is-done .ncreatine-sub { color: var(--accent); }
-.ncreatine.is-done .ncreatine-check {
+.ndaily-check .icon { width: 14px; height: 14px; stroke-width: 2.6; }
+.ndaily-row.is-done .ndaily-check {
   background: var(--accent) var(--accent-fill); border-color: transparent; box-shadow: var(--accent-sheen);
   transform: scale(1.04);
 }
+.ndaily-check.is-locked {
+  border-style: dashed; border-color: var(--line-2); background: var(--surface-2); color: var(--ink-3);
+}
+.ndaily-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ndaily-title { color: var(--ink); font-size: 0.9375rem; font-weight: 650; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ndaily-sub { color: var(--ink-2); font-size: 0.75rem; font-weight: 550; line-height: 1.3; }
+.ndaily-row.is-done .ndaily-sub { color: var(--accent); font-weight: 650; }
+.ndaily-edit { flex: none; width: 44px; height: 44px; color: var(--ink-3); }
+.ndaily-sched { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ndaily-sched-btn {
+  min-height: 44px; padding: 0 8px; border-radius: var(--r-md);
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2);
+  font-size: 0.8125rem; font-weight: 650; text-align: center;
+  transition: background-color var(--t-fast) ease, color var(--t-fast) ease, border-color var(--t-fast) ease;
+}
+.ndaily-sched-btn.is-active { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 700; }
+.ndaily-wd-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.ndaily-wd {
+  min-height: 44px; padding: 0; border-radius: var(--r-sm);
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2);
+  font-size: 0.75rem; font-weight: 650; text-align: center;
+  transition: background-color var(--t-fast) ease, color var(--t-fast) ease, border-color var(--t-fast) ease;
+}
+.ndaily-wd.is-active { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 700; }
+.ndaily-preview {
+  padding: 10px 12px; border-radius: var(--r-md);
+  background: var(--accent-tint); color: var(--ink-2); font-size: 0.8125rem; line-height: 1.4;
+}
+.ndaily-preview b { color: var(--ink); font-weight: 650; }
+.ndaily-foot { display: flex; flex-direction: column; gap: 8px; }
 .nlog-creatine {
   flex: none; display: inline-flex; align-items: center; gap: 3px;
   padding: 2px 7px; border-radius: var(--r-full);

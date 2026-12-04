@@ -1497,3 +1497,117 @@ describe('Daily Creatine Haken', () => {
   });
 });
 
+describe('Daily-Menü & Mahlzeiten-Serie', () => {
+  test('Normalisierung von Daily-Einträgen und Daily-Log', () => {
+    const clean = app.normDailyList([
+      { id: 'd1', name: '  Omega 3  ', schedule: 'interval', interval: 2, startDate: '2026-11-30' },
+      { id: 'd1', name: 'Duplikat', schedule: 'daily', startDate: '2026-11-30' },
+      { name: '   ' },
+      { id: 'd2', name: 'Vitamin D', schedule: 'weekdays', weekdays: [5, 1, 9, 1], interval: 99, startDate: 'ungueltig' }
+    ]);
+    assert.equal(clean.length, 2);
+    assert.equal(clean[0].name, 'Omega 3');
+    assert.equal(clean[0].schedule, 'interval');
+    assert.equal(clean[0].interval, 2);
+    same(clean[1].weekdays, [1, 5]);
+    assert.equal(clean[1].interval, 30);
+    assert.equal(clean[1].startDate, TODAY);
+
+    same(app.normDailyLog({ d1: ['2026-12-02', 'bad', '2026-11-30', '2026-11-30'], empty: [] }), {
+      d1: ['2026-11-30', '2026-12-02']
+    });
+  });
+
+  test('Rhythmus-Logik (Täglich, Alle X Tage über Zeitumstellung, Wochentage) & Sperr-Schutz', () => {
+    const everyTwo = app.normDailyItem({ id: 'om3', name: 'Omega 3', schedule: 'interval', interval: 2, startDate: '2026-11-30' });
+    assert.equal(app.isDailyDue(everyTwo, '2026-11-29'), false);
+    assert.equal(app.isDailyDue(everyTwo, '2026-11-30'), true);
+    assert.equal(app.isDailyDue(everyTwo, '2026-12-01'), false);
+    assert.equal(app.isDailyDue(everyTwo, '2026-12-02'), true);
+    assert.equal(app.isDailyDue(everyTwo, '2026-12-03'), false);
+    assert.equal(app.isDailyDue(everyTwo, '2026-12-04'), true);
+    assert.equal(app.nextDailyDue(everyTwo, '2026-12-01'), '2026-12-02');
+    assert.equal(app.nextDailyDue(everyTwo, '2026-11-28'), '2026-11-30');
+    same(app.upcomingDailyDates(everyTwo, '2026-12-01', 3), ['2026-12-02', '2026-12-04', '2026-12-06']);
+
+    // Zeitumstellung März 2026 (29.03. hat 23h): Intervall muss kalendarisch exakt bleiben
+    const dstItem = app.normDailyItem({ id: 'dst', name: 'Zink', schedule: 'interval', interval: 2, startDate: '2026-03-28' });
+    assert.equal(app.isDailyDue(dstItem, '2026-03-29'), false);
+    assert.equal(app.isDailyDue(dstItem, '2026-03-30'), true);
+    assert.equal(app.isDailyDue(dstItem, '2026-03-31'), false);
+    assert.equal(app.isDailyDue(dstItem, '2026-04-01'), true);
+
+    // Wochentage (30.11.2026 ist Montag = 1)
+    const mwf = app.normDailyItem({ id: 'mwf', name: 'Vitamin D', schedule: 'weekdays', weekdays: [1, 3, 5], startDate: '2026-11-30' });
+    assert.equal(app.isDailyDue(mwf, '2026-11-30'), true);
+    assert.equal(app.isDailyDue(mwf, '2026-12-01'), false);
+    assert.equal(app.isDailyDue(mwf, '2026-12-02'), true);
+    assert.equal(app.nextDailyDue(mwf, '2026-12-01'), '2026-12-02');
+    assert.equal(app.dailyScheduleLabel(mwf), 'Mo, Mi, Fr');
+    assert.equal(app.dailyScheduleLabel(everyTwo), 'Alle 2 Tage');
+    assert.equal(app.dailyScheduleLabel({ schedule: 'weekdays', weekdays: [1, 2, 3, 4, 5] }), 'Mo–Fr');
+    assert.equal(app.dailyScheduleLabel({ schedule: 'weekdays', weekdays: [6, 7] }), 'Sa, So');
+  });
+
+  test('Abhaken ist an nicht-fälligen Tagen gesperrt; Speichern, Löschen, Backup-Roundtrip & Migration', async () => {
+    await app.factoryReset();
+    assert.equal(app.Nutri.dailies.length, 1);
+    assert.equal(app.Nutri.dailies[0].id, app.DAILY_CREATINE_ID);
+
+    const omega = app.Nutri.saveDaily({ id: 'om3', name: 'Omega 3', schedule: 'interval', interval: 2, startDate: '2026-11-30' });
+    assert.equal(omega.name, 'Omega 3');
+    assert.equal(app.Nutri.dailies.length, 2);
+
+    // Tag +1 (01.12.): Omega 3 nicht fällig → Abhaken wird blockiert
+    const sTue = app.Nutri.dailyStatusOn('2026-12-01');
+    same(sTue.due.map((x) => x.id), [app.DAILY_CREATINE_ID]);
+    same(sTue.locked.map((x) => x.id), ['om3']);
+    assert.equal(app.Nutri.toggleDaily('om3', '2026-12-01'), false);
+    assert.equal(app.Nutri.isDailyDone('om3', '2026-12-01'), false);
+
+    // Tag +2 (02.12.): Omega 3 fällig → Abhaken funktioniert; Creatine synchronisiert sich auch
+    assert.equal(app.Nutri.toggleDaily('om3', '2026-12-02'), true);
+    assert.equal(app.Nutri.toggleDaily(app.DAILY_CREATINE_ID, '2026-12-02'), true);
+    assert.equal(app.Nutri.hasCreatine('2026-12-02'), true);
+    same(app.Nutri.doneDailiesOn('2026-12-02').map((x) => x.id), [app.DAILY_CREATINE_ID, 'om3']);
+
+    // Backup-Roundtrip inkl. Daily-Definitionen & Logs
+    const backup = app.buildBackupPayload();
+    same(backup.data.nutrition.dailyLog.om3, ['2026-12-02']);
+    const parsed = app.parseBackup(JSON.stringify(backup));
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.data.nutrition.dailies.length, 2);
+    await app.factoryReset();
+    assert.equal(app.Nutri.dailies.length, 1);
+    await app.applyBackup(parsed.data);
+    assert.equal(app.Nutri.dailies.length, 2);
+    assert.equal(app.Nutri.isDailyDone('om3', '2026-12-02'), true);
+
+    // Älteres Backup mit ausschließlich nutrition.creatine migriert auf daily_creatine
+    delete backup.data.nutrition.dailies;
+    delete backup.data.nutrition.dailyLog;
+    backup.data.nutrition.creatine = ['2026-11-28'];
+    const legacyParsed = app.parseBackup(JSON.stringify(backup));
+    await app.factoryReset();
+    await app.applyBackup(legacyParsed.data);
+    assert.equal(app.Nutri.isDailyDone(app.DAILY_CREATINE_ID, '2026-11-28'), true);
+
+    app.Nutri.deleteDaily(app.DAILY_CREATINE_ID);
+    assert.equal(app.Nutri.dailyItem(app.DAILY_CREATINE_ID), null);
+    await app.factoryReset();
+    assert.equal(app.Nutri.dailies[0].id, app.DAILY_CREATINE_ID);
+  });
+
+  test('Mahlzeiten-Serie berechnet laufende Serie, offene Vortages-Serie und Bestwert', () => {
+    same(app.calcMealStreak([], '2026-12-04'), { count: 0, activeToday: false, best: 0 });
+    same(app.calcMealStreak(['2026-12-04'], '2026-12-04'), { count: 1, activeToday: true, best: 1 });
+    same(app.calcMealStreak(['2026-12-02', '2026-12-03', '2026-12-04'], '2026-12-04'), { count: 3, activeToday: true, best: 3 });
+    // Heute noch offen, aber bis gestern 2 Tage am Stück → laufende Serie bleibt 2
+    same(app.calcMealStreak(['2026-12-02', '2026-12-03'], '2026-12-04'), { count: 2, activeToday: false, best: 2 });
+    // Ältere längere Serie + Unterbrechung + heutiger Eintrag + Zukunftsdatum (wird ignoriert)
+    same(app.calcMealStreak(['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-12-04', '2026-12-10'], '2026-12-04'), {
+      count: 1, activeToday: true, best: 4
+    });
+  });
+});
+

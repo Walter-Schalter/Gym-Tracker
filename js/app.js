@@ -1905,7 +1905,7 @@ function buildBackupPayload() {
       sessions: S.sessions,
       drafts: S.drafts,
       volumeTargets: S.volumeTargets,
-      ...(Nutri.loaded ? { nutrition: { foods: Nutri.foods, entries: Nutri.log, goals: Nutri.goals, weights: Nutri.weights, profile: Nutri.profile, weightGoals: Nutri.weightGoals, ...(Nutri.templates.length ? { templates: Nutri.templates } : {}), ...(Nutri.creatine.length ? { creatine: Nutri.creatine } : {}) } } : {})
+      ...(Nutri.loaded ? { nutrition: { foods: Nutri.foods, entries: Nutri.log, goals: Nutri.goals, weights: Nutri.weights, profile: Nutri.profile, weightGoals: Nutri.weightGoals, ...(Nutri.templates.length ? { templates: Nutri.templates } : {}), ...(Nutri.creatine.length ? { creatine: Nutri.creatine } : {}), dailies: Nutri.dailies, ...(Object.keys(Nutri.dailyLog).length ? { dailyLog: Nutri.dailyLog } : {}) } } : {})
     }
   };
 }
@@ -1981,7 +1981,11 @@ function parseBackup(jsonStr) {
     const templates = Array.isArray(src.nutrition.templates) ? normTemplateList(src.nutrition.templates) : null;
     // Daily Creatine Haken – fehlt die Liste in älteren Backups, bleibt Vorhandenes unverändert
     const creatine = Array.isArray(src.nutrition.creatine) ? normCreatineList(src.nutrition.creatine) : null;
-    nutrition = { foods, entries, goals: normGoalList(src.nutrition.goals), weights, profile, weightGoals, templates, creatine };
+    // Benutzerdefinierte Daily-Haken – fehlen sie in älteren Backups, bleiben vorhandene Daten unberührt
+    const dailies = Array.isArray(src.nutrition.dailies) ? normDailyList(src.nutrition.dailies) : null;
+    const dailyLog = src.nutrition.dailyLog && typeof src.nutrition.dailyLog === 'object' && !Array.isArray(src.nutrition.dailyLog)
+      ? normDailyLog(src.nutrition.dailyLog) : null;
+    nutrition = { foods, entries, goals: normGoalList(src.nutrition.goals), weights, profile, weightGoals, templates, creatine, dailies, dailyLog };
     nutriDropped = (rawFoods.length - foods.length) + (rawEntries.length - entries.length);
   }
   const dropped =
@@ -2041,27 +2045,34 @@ async function applyBackup(data) {
   }
   data.splits.forEach((sp, i) => { sp.order = i + 1; });
   const drafts = data.drafts || {};
-  const nutriMeta = data.nutrition
-    ? { nutriFoods: data.nutrition.foods, nutriLog: data.nutrition.entries, nutriGoals: data.nutrition.goals,
-        ...(data.nutrition.weights ? { bodyWeights: data.nutrition.weights } : {}),
-        ...(data.nutrition.profile ? { bodyProfile: data.nutrition.profile } : {}),
-        ...(data.nutrition.weightGoals ? { weightGoals: data.nutrition.weightGoals } : {}),
-        ...(data.nutrition.templates ? { nutriTemplates: data.nutrition.templates } : {}),
-        ...(data.nutrition.creatine ? { nutriCreatine: data.nutrition.creatine } : {}) }
+  const n = data.nutrition;
+  const legacyDailyLog = n && !n.dailyLog && n.creatine ? { ...Nutri.dailyLog, [DAILY_CREATINE_ID]: n.creatine } : null;
+  const nutriMeta = n
+    ? { nutriFoods: n.foods, nutriLog: n.entries, nutriGoals: n.goals,
+        ...(n.weights ? { bodyWeights: n.weights } : {}),
+        ...(n.profile ? { bodyProfile: n.profile } : {}),
+        ...(n.weightGoals ? { weightGoals: n.weightGoals } : {}),
+        ...(n.templates ? { nutriTemplates: n.templates } : {}),
+        ...(n.creatine ? { nutriCreatine: n.creatine } : {}),
+        ...(n.dailies ? { nutriDailies: n.dailies } : {}),
+        ...(n.dailyLog ? { nutriDailyLog: n.dailyLog } : legacyDailyLog ? { nutriDailyLog: legacyDailyLog } : {}) }
     : {};
   await Storage.replaceStores(
     { exercises: data.exercises, machines, splits: data.splits, sessions: data.sessions },
     { volumeTargets: data.volumeTargets, draftsMap: drafts, activeDraft: null, initialized: true, ...nutriMeta }
   );
-  if (data.nutrition) {
-    Nutri.foods = data.nutrition.foods;
-    Nutri.log = data.nutrition.entries;
-    Nutri.goals = data.nutrition.goals;
-    if (data.nutrition.weights) Nutri.weights = data.nutrition.weights;
-    if (data.nutrition.profile) Nutri.profile = data.nutrition.profile;
-    if (data.nutrition.weightGoals) Nutri.weightGoals = data.nutrition.weightGoals;
-    if (data.nutrition.templates) Nutri.templates = data.nutrition.templates;
-    if (data.nutrition.creatine) Nutri.creatine = data.nutrition.creatine;
+  if (n) {
+    Nutri.foods = n.foods;
+    Nutri.log = n.entries;
+    Nutri.goals = n.goals;
+    if (n.weights) Nutri.weights = n.weights;
+    if (n.profile) Nutri.profile = n.profile;
+    if (n.weightGoals) Nutri.weightGoals = n.weightGoals;
+    if (n.templates) Nutri.templates = n.templates;
+    if (n.creatine) Nutri.creatine = n.creatine;
+    if (n.dailies) Nutri.dailies = n.dailies;
+    if (n.dailyLog) Nutri.dailyLog = n.dailyLog;
+    else if (legacyDailyLog) Nutri.dailyLog = legacyDailyLog;
     Nutri.loaded = true;
     Nutri.touch();
   }
@@ -2154,9 +2165,9 @@ async function factoryReset() {
   const next = { exercises: clone(INITIAL_EXERCISES), machines: clone(INITIAL_MACHINES), splits: clone(INITIAL_SPLITS) };
   next.splits.forEach((sp, i) => { sp.order = i + 1; });
   const targets = { ...DEFAULT_VOLUME_TARGETS };
-  await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, nutriTemplates: [], nutriCreatine: [], seenChangelogV2: false });
+  await Storage.replaceStores({ ...next, sessions: [] }, { volumeTargets: targets, draftsMap: {}, activeDraft: null, nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, nutriTemplates: [], nutriCreatine: [], nutriDailies: null, nutriDailyLog: {}, seenChangelogV2: false });
   Nutri.netDraft = null; Nutri.foods = []; Nutri.log = []; Nutri.goals = []; Nutri.weights = []; Nutri.profile = normBodyProfile(null);
-  Nutri.templates = []; Nutri.creatine = []; Nutri.weightGoals = normWeightGoals(null); Nutri.loaded = true; Nutri.touch();
+  Nutri.templates = []; Nutri.creatine = []; Nutri.dailies = defaultDailies(); Nutri.dailyLog = {}; Nutri.weightGoals = normWeightGoals(null); Nutri.loaded = true; Nutri.touch();
   S.exercises = next.exercises;
   S.machines = next.machines;
   S.splits = next.splits;
@@ -7899,6 +7910,122 @@ const normCreatineList = (list) => Array.from(
   new Set((Array.isArray(list) ? list : []).filter((d) => typeof d === 'string' && isValidIso(d)))
 ).sort();
 
+const utcDayIndex = (iso) => {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  return Math.floor(Date.UTC(y, (m || 1) - 1, d || 1) / DAY_MS);
+};
+const DAILY_CREATINE_ID = 'daily_creatine';
+const DAILY_SUGGESTIONS = ['Creatine', 'Omega 3', 'Vitamin D', 'Magnesium', 'Zink', 'Elektrolyte'];
+const defaultDailies = () => ([
+  { id: DAILY_CREATINE_ID, name: 'Creatine', schedule: 'daily', interval: 2, weekdays: [1, 2, 3, 4, 5, 6, 7], startDate: '2000-01-01', createdAt: 0 }
+]);
+function normDailyItem(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const name = String(raw.name || '').trim().slice(0, 60);
+  if (!name) return null;
+  const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : uid('dl');
+  const schedule = raw.schedule === 'interval' || raw.schedule === 'weekdays' ? raw.schedule : 'daily';
+  const interval = clamp(Math.round(Number(raw.interval) || 2), 2, 30);
+  const wdSet = new Set(
+    (Array.isArray(raw.weekdays) ? raw.weekdays : []).map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 1 && n <= 7)
+  );
+  const weekdays = wdSet.size ? Array.from(wdSet).sort((a, b) => a - b) : [1, 2, 3, 4, 5, 6, 7];
+  const startDate = isValidIso(raw.startDate) ? raw.startDate : todayIso();
+  const createdAt = Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : 0;
+  return { id, name, schedule, interval, weekdays, startDate, createdAt };
+}
+const normDailyList = (list) => dedupeById((Array.isArray(list) ? list : []).map(normDailyItem).filter(Boolean));
+function normDailyLog(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (!k || typeof k !== 'string') continue;
+    const dates = normCreatineList(v);
+    if (dates.length) out[k] = dates;
+  }
+  return out;
+}
+function isDailyDue(item, date) {
+  if (!item || !isValidIso(date) || !isValidIso(item.startDate) || date < item.startDate) return false;
+  if (item.schedule === 'daily') return true;
+  if (item.schedule === 'interval') {
+    const step = Math.max(2, Number(item.interval) || 2);
+    return (utcDayIndex(date) - utcDayIndex(item.startDate)) % step === 0;
+  }
+  if (item.schedule === 'weekdays') {
+    return Array.isArray(item.weekdays) && item.weekdays.includes(weekdayOf(date));
+  }
+  return false;
+}
+function nextDailyDue(item, fromDate = todayIso()) {
+  if (!item || !isValidIso(fromDate) || !isValidIso(item.startDate)) return null;
+  const cursor = fromDate < item.startDate ? item.startDate : addDays(fromDate, 1);
+  if (item.schedule === 'daily') return cursor;
+  if (item.schedule === 'interval') {
+    if (fromDate < item.startDate) return item.startDate;
+    const step = Math.max(2, Number(item.interval) || 2);
+    const diff = utcDayIndex(fromDate) - utcDayIndex(item.startDate);
+    return addDays(fromDate, step - (diff % step));
+  }
+  if (item.schedule === 'weekdays') {
+    if (!Array.isArray(item.weekdays) || !item.weekdays.length) return null;
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(cursor, i);
+      if (item.weekdays.includes(weekdayOf(d))) return d;
+    }
+  }
+  return null;
+}
+function upcomingDailyDates(item, fromDate = todayIso(), count = 3) {
+  if (!item || !isValidIso(fromDate) || !isValidIso(item.startDate)) return [];
+  const out = [];
+  if (isDailyDue(item, fromDate)) out.push(fromDate);
+  let cur = fromDate;
+  while (out.length < count) {
+    const nxt = nextDailyDue(item, cur);
+    if (!nxt || nxt <= cur) break;
+    out.push(nxt);
+    cur = nxt;
+  }
+  return out;
+}
+function dailyScheduleLabel(item) {
+  if (!item || item.schedule === 'daily') return 'Täglich';
+  if (item.schedule === 'interval') return `Alle ${Math.max(2, Number(item.interval) || 2)} Tage`;
+  if (item.schedule === 'weekdays') {
+    const wd = Array.isArray(item.weekdays) ? item.weekdays : [];
+    if (wd.length === 7) return 'Täglich';
+    if (wd.length === 5 && wd.join(',') === '1,2,3,4,5') return 'Mo–Fr';
+    if (wd.length === 2 && wd.join(',') === '6,7') return 'Sa, So';
+    return wd.map((d) => WEEKDAYS_SHORT[d - 1]).filter(Boolean).join(', ') || 'Täglich';
+  }
+  return 'Täglich';
+}
+function calcMealStreak(trackedDates, today = todayIso()) {
+  if (!isValidIso(today)) return { count: 0, activeToday: false, best: 0 };
+  const valid = Array.from(new Set(
+    (Array.isArray(trackedDates) ? trackedDates : []).filter((d) => typeof d === 'string' && isValidIso(d) && d <= today)
+  )).sort();
+  const set = new Set(valid);
+  const activeToday = set.has(today);
+  let count = 0;
+  let cursor = activeToday ? today : addDays(today, -1);
+  while (set.has(cursor)) {
+    count += 1;
+    cursor = addDays(cursor, -1);
+  }
+  let best = 0;
+  let run = 0;
+  let prevIdx = null;
+  for (const d of valid) {
+    const idx = utcDayIndex(d);
+    run = prevIdx !== null && idx - prevIdx === 1 ? run + 1 : 1;
+    if (run > best) best = run;
+    prevIdx = idx;
+  }
+  return { count, activeToday, best };
+}
+
 const Nutri = {
   foods: [],
   log: [],
@@ -7906,6 +8033,8 @@ const Nutri = {
   weights: [],
   templates: [],
   creatine: [],
+  dailies: defaultDailies(),
+  dailyLog: {},
   profile: { heightCm: null, sex: null },
   weightGoals: { target: null, milestones: [] },
   netDraft: null,
@@ -7915,10 +8044,11 @@ const Nutri = {
 
   async load() {
     try {
-      const [foods, log, goals, weights, profile, netDraft, weightGoals, templates, creatine] = await Promise.all([
+      const [foods, log, goals, weights, profile, netDraft, weightGoals, templates, creatine, dailies, dailyLog] = await Promise.all([
         Storage.getMeta('nutriFoods'), Storage.getMeta('nutriLog'), Storage.getMeta('nutriGoals'),
         Storage.getMeta('bodyWeights'), Storage.getMeta('bodyProfile'), Storage.getMeta('netAnalysisDraft'),
-        Storage.getMeta('weightGoals'), Storage.getMeta('nutriTemplates'), Storage.getMeta('nutriCreatine')
+        Storage.getMeta('weightGoals'), Storage.getMeta('nutriTemplates'), Storage.getMeta('nutriCreatine'),
+        Storage.getMeta('nutriDailies'), Storage.getMeta('nutriDailyLog')
       ]);
       this.weightGoals = normWeightGoals(weightGoals);
       this.netDraft = normNetDraft(netDraft);
@@ -7926,6 +8056,11 @@ const Nutri = {
       this.profile = normBodyProfile(profile);
       this.templates = normTemplateList(templates);
       this.creatine = normCreatineList(creatine);
+      this.dailies = Array.isArray(dailies) ? normDailyList(dailies) : defaultDailies();
+      this.dailyLog = dailyLog && typeof dailyLog === 'object' && !Array.isArray(dailyLog) ? normDailyLog(dailyLog) : {};
+      if (dailyLog == null && this.creatine.length) {
+        this.dailyLog[DAILY_CREATINE_ID] = [...this.creatine];
+      }
       this.foods = dedupeById((Array.isArray(foods) ? foods : []).map(normFood).filter(Boolean));
       this.log = dedupeById((Array.isArray(log) ? log : []).map(normNutriEntry).filter(Boolean));
       this.goals = normGoalList(goals);
@@ -8122,11 +8257,94 @@ const Nutri = {
     this._persist('nutriCreatine', apply);
     return next;
   },
+  dailyItem(id) { return this.dailies.find((d) => d.id === id) || null; },
+  isDailyDue(itemOrId, date) {
+    const item = typeof itemOrId === 'string' ? this.dailyItem(itemOrId) : itemOrId;
+    return isDailyDue(item, date);
+  },
+  isDailyDone(id, date) {
+    if (Array.isArray(this.dailyLog[id])) return this.dailyLog[id].includes(date);
+    return id === DAILY_CREATINE_ID && this.hasCreatine(date);
+  },
+  dailyStatusOn(date) {
+    const due = [];
+    const locked = [];
+    let doneCount = 0;
+    for (const item of this.dailies) {
+      if (isDailyDue(item, date)) {
+        due.push(item);
+        if (this.isDailyDone(item.id, date)) doneCount += 1;
+      } else {
+        locked.push(item);
+      }
+    }
+    return { due, locked, doneCount, dueCount: due.length };
+  },
+  doneDailiesOn(date) {
+    return this.dailies.filter((item) => this.isDailyDone(item.id, date));
+  },
+  toggleDaily(id, date) {
+    const item = this.dailyItem(id);
+    if (!item || !isValidIso(date) || !isDailyDue(item, date)) return false;
+    const next = !this.isDailyDone(id, date);
+    const apply = (stored) => {
+      const log = normDailyLog(stored);
+      const base = Array.isArray(log[id])
+        ? log[id]
+        : (stored == null && id === DAILY_CREATINE_ID ? normCreatineList(this.creatine) : []);
+      const set = new Set(base);
+      if (next) set.add(date); else set.delete(date);
+      if (set.size) log[id] = Array.from(set).sort();
+      else delete log[id];
+      return log;
+    };
+    this.dailyLog = apply(this.dailyLog);
+    this._persist('nutriDailyLog', apply);
+    if (id === DAILY_CREATINE_ID) {
+      const syncCreatine = (stored) => {
+        const set = new Set(normCreatineList(stored));
+        if (next) set.add(date); else set.delete(date);
+        return Array.from(set).sort();
+      };
+      this.creatine = syncCreatine(this.creatine);
+      this._persist('nutriCreatine', syncCreatine);
+    }
+    return next;
+  },
+  saveDaily(raw) {
+    const clean = normDailyItem(raw);
+    if (!clean) return null;
+    const base = (stored) => (Array.isArray(stored) ? normDailyList(stored) : defaultDailies());
+    this.dailies = upsertById(this.dailies, [clean]);
+    this._persist('nutriDailies', (stored) => normDailyList(upsertById(base(stored), [clean])));
+    return clean;
+  },
+  deleteDaily(id) {
+    if (!id) return;
+    const base = (stored) => (Array.isArray(stored) ? normDailyList(stored) : defaultDailies());
+    this.dailies = removeIds(this.dailies, [id]);
+    this._persist('nutriDailies', (stored) => normDailyList(removeIds(base(stored), [id])));
+    if (this.dailyLog[id]) {
+      const nextLog = { ...this.dailyLog };
+      delete nextLog[id];
+      this.dailyLog = nextLog;
+    }
+    this._persist('nutriDailyLog', (stored) => {
+      const log = normDailyLog(stored);
+      delete log[id];
+      return log;
+    });
+  },
+  mealStreak(today = todayIso()) {
+    return calcMealStreak(this.trackedDates(), today);
+  },
   async clearAll() {
-    await Storage.replaceStores({}, { nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, nutriTemplates: [], nutriCreatine: [] });
+    await Storage.replaceStores({}, { nutriFoods: [], nutriLog: [], nutriGoals: [], bodyWeights: [], bodyProfile: null, weightGoals: null, netAnalysisDraft: null, nutriTemplates: [], nutriCreatine: [], nutriDailies: null, nutriDailyLog: {} });
     this.netDraft = null;
     this.templates = [];
     this.creatine = [];
+    this.dailies = defaultDailies();
+    this.dailyLog = {};
     this.weightGoals = normWeightGoals(null);
     this.weights = [];
     this.profile = normBodyProfile(null);
@@ -8261,7 +8479,8 @@ function nutriTrackMarkup() {
   const tot = sumEntries(entries);
   const goal = Nutri.goalFor(date) || {};
   const rel = relativeDay(date);
-  const creatineDone = Nutri.hasCreatine(date);
+  const streak = Nutri.mealStreak(today);
+  const dailyStat = Nutri.dailyStatusOn(date);
   const rows = entries.map((e) => {
     const v = entryValues(e);
     const amount = e.quick
@@ -8289,6 +8508,10 @@ function nutriTrackMarkup() {
       <div class="weekbar-label">
         <b>${rel || fmtDate(date, 'day')}</b>
         <span class="num">${rel ? fmtDate(date, 'day') : fmtDate(date, 'numeric')}</span>
+        <button type="button" class="${cls('nstreak', streak.count > 0 && 'is-on', streak.activeToday && 'is-today')}" data-act="nutri-streak"
+                aria-label="Mahlzeiten-Serie: ${plural(streak.count, 'Tag', 'Tage')} in Folge">
+          ${icon('flame')}<span class="num">${streak.count}</span>
+        </button>
       </div>
       <div class="weekbar-nav">
         <button type="button" class="icon-btn" data-act="nutri-day" data-dir="-1" aria-label="Vorheriger Tag">${icon('chevron-left')}</button>
@@ -8310,16 +8533,6 @@ function nutriTrackMarkup() {
         ${nutriMini('fat', tot.fat, goal.fat)}
         ${nutriMini('fiber', tot.fiber, goal.fiber)}
       </div>
-      <button type="button" class="${cls('ncreatine', creatineDone && 'is-done')}" data-act="nutri-creatine"
-              aria-pressed="${creatineDone ? 'true' : 'false'}"
-              aria-label="Creatine für ${rel || fmtDate(date, 'day')}: ${creatineDone ? 'erledigt' : 'noch offen'}">
-        <span class="ncreatine-ico" aria-hidden="true">${icon('flask')}</span>
-        <span class="ncreatine-text">
-          <span class="ncreatine-title">Creatine</span>
-          <span class="ncreatine-sub">${creatineDone ? 'Erledigt' : (date === today ? 'Heute noch offen' : 'Noch offen')}</span>
-        </span>
-        <span class="ncreatine-check" aria-hidden="true">${creatineDone ? icon('check') : ''}</span>
-      </button>
       ${goal.trainDay ? html`<p class="nsum-train">${icon('dumbbell')}<span>Trainingstag – es gilt dein Trainingstag-Ziel</span></p>` : ''}
       ${Nutri.hasGoals() ? '' : html`
         <button type="button" class="nsum-hint" data-act="nutri-goto-goals">${icon('target')}<span>Tagesziele festlegen</span>${icon('chevron-right')}</button>`}
@@ -8332,7 +8545,9 @@ function nutriTrackMarkup() {
     </div>
 
     <div class="npower-bar">
-      <button type="button" class="npower-btn" data-act="nutri-templates">${icon('bookmark')}Vorlagen${Nutri.templates.length ? html` <span class="badge num">${Nutri.templates.length}</span>` : ''}</button>
+      <button type="button" class="${cls('npower-btn', dailyStat.dueCount > 0 && dailyStat.doneCount === dailyStat.dueCount && 'is-done')}" data-act="nutri-dailies">
+        ${icon('check-circle')}Daily${dailyStat.dueCount ? html` <span class="${cls('badge num', dailyStat.doneCount === dailyStat.dueCount && 'badge--accent')}">${dailyStat.doneCount}/${dailyStat.dueCount}</span>` : ''}
+      </button>
       <button type="button" class="npower-btn" data-act="nutri-matcher">${icon('sparkle')}Restbudget-Matcher</button>
     </div>
 
@@ -8354,10 +8569,16 @@ Actions['nutri-meter'] = (el) => {
   renderView('nutrition');
 };
 
-Actions['nutri-creatine'] = () => {
-  Nutri.toggleCreatine(nutriDate());
+Actions['nutri-streak'] = () => {
   haptic();
-  renderView('nutrition');
+  const s = Nutri.mealStreak(todayIso());
+  if (!s.count) {
+    toast('Noch keine Serie – trage heute eine Mahlzeit ein, um sie zu starten.');
+  } else if (s.activeToday) {
+    toast(`Mahlzeiten-Serie: ${plural(s.count, 'Tag', 'Tage')} in Folge aktiv (Bestwert: ${plural(s.best, 'Tag', 'Tage')})`, { type: 'success' });
+  } else {
+    toast(`Serie bei ${plural(s.count, 'Tag', 'Tagen')} – trage heute noch eine Mahlzeit ein, damit sie weiterläuft.`);
+  }
 };
 
 function setNutriDate(date) {
@@ -10191,12 +10412,14 @@ function nutriDayListMarkup(days) {
           const g = d.goal || {};
           const [, mm, dd] = d.date.split('-');
           const entries = Nutri.entriesOn(d.date);
+          const doneDailies = Nutri.doneDailiesOn(d.date);
+          const dailyTag = doneDailies.length === 1 ? doneDailies[0].name : (doneDailies.length > 1 ? `${doneDailies.length} Daily` : '');
           return html`
             <div class="${cls('log nlog', open && 'is-open')}" data-key="${d.date}">
               <button type="button" class="log-head" data-act="nutri-log-toggle" data-id="${d.date}" aria-expanded="${open ? 'true' : 'false'}">
                 <span class="log-date"><b class="num">${Number(dd)}</b><i>${MONTHS_SHORT[Number(mm) - 1]}</i></span>
                 <span class="log-main">
-                  <span class="log-title"><span>${relativeDay(d.date) || fmtDate(d.date, 'day')}</span>${Nutri.hasCreatine(d.date) ? html`<span class="nlog-creatine" aria-label="Creatine erledigt">${icon('check')}Creatine</span>` : ''}</span>
+                  <span class="log-title"><span>${relativeDay(d.date) || fmtDate(d.date, 'day')}</span>${dailyTag ? html`<span class="nlog-creatine" aria-label="${doneDailies.map((x) => x.name).join(', ')} erledigt">${icon('check')}${dailyTag}</span>` : ''}</span>
                   <span class="log-sub num">${fmtN('kcal', t.kcal)}${g.kcal ? ` / ${fmtN('kcal', g.kcal)}` : ''} kcal · ${fmtN('protein', t.protein)}${g.protein ? ` / ${fmtN('protein', g.protein)}` : ''} g Eiweiß</span>
                 </span>
                 ${icon('chevron-down', 'log-chevron')}
@@ -11732,96 +11955,319 @@ Actions['goto-heatmap'] = () => {
   window.scrollTo(0, 0);
 };
 
-Actions['nutri-templates'] = () => {
-  const date = nutriDate();
-  const entries = Nutri.entriesOn(date);
+function openDailyEditor(existing, date, onChanged) {
+  const fid = `daily-form-${++Sheets.seq}`;
+  let schedule = existing ? existing.schedule : 'daily';
+  let interval = existing ? existing.interval : 2;
+  const weekdays = new Set(existing && existing.weekdays.length ? existing.weekdays : [1, 3, 5]);
+  let startDate = existing ? existing.startDate : date;
 
-  const renderTplBody = () => html`
-    <div class="tpl-list">
-      ${entries.length ? html`
-        <div class="matcher-card" style="border-color:var(--accent-line)">
-          <div class="matcher-main">
-            <span class="matcher-title">${date === todayIso() ? 'Heutige Einträge' : fmtDate(date, 'day')} als Vorlage</span>
-            <span class="matcher-sub num">${plural(entries.length, 'Position', 'Positionen')} · ${fmtNum(sumEntries(entries).kcal, 0)} kcal</span>
-          </div>
-          <button type="button" class="btn btn--primary btn--sm" data-tpl-save>Speichern</button>
-        </div>` : ''}
-
-      ${Nutri.templates.length ? Nutri.templates.map((t) => {
-        const tot = templateTotals(t);
-        return html`
-          <div class="tpl-row" data-key="${t.id}">
-            <div class="tpl-main">
-              <span class="tpl-title">${t.name}</span>
-              <span class="tpl-sub num">${plural(t.items.length, 'Zutat', 'Zutaten')} · ${fmtNum(tot.kcal, 0)} kcal · ${fmtNum(tot.protein, 1)} g E</span>
-            </div>
-            <button type="button" class="btn btn--tonal btn--sm" data-tpl-log="${t.id}">Eintragen</button>
-            <button type="button" class="icon-btn" data-tpl-del="${t.id}" aria-label="${t.name} löschen">${icon('trash')}</button>
-          </div>`;
-      }) : html`<div class="card">${emptyState({ iconName: 'bookmark', title: 'Noch keine Vorlagen', text: 'Trage eine Mahlzeit ein und speichere sie hier als 1-Tipp-Vorlage.' })}</div>`}
-    </div>`;
+  const existingNames = new Set(Nutri.dailies.map((d) => d.name.toLowerCase()));
+  const suggestions = existing ? [] : DAILY_SUGGESTIONS.filter((s) => !existingNames.has(s.toLowerCase()));
+  const draftItem = () => ({ id: existing ? existing.id : 'new', name: 'Haken', schedule, interval, weekdays: Array.from(weekdays).sort((a, b) => a - b), startDate });
+  const previewText = () => {
+    const dates = upcomingDailyDates(draftItem(), date, 3);
+    if (!dates.length) return 'Bitte mindestens einen Wochentag wählen.';
+    const labels = dates.map((d) => relativeDay(d) || fmtDate(d, 'day'));
+    return html`<b>Nächste Termine:</b> ${labels.join(' · ')}`;
+  };
 
   Sheets.open({
-    title: 'Mahlzeiten-Vorlagen',
-    subtitle: 'Ganze Mahlzeiten mit einem Tipp buchen',
-    body: renderTplBody(),
+    title: existing ? 'Haken bearbeiten' : 'Neuer Daily-Haken',
+    subtitle: 'Wird an fälligen Tagen freigegeben',
+    body: html`
+      <form class="form" id="${fid}" novalidate>
+        <div class="field">
+          <label class="field-label" for="${fid}-name">Bezeichnung</label>
+          <input class="input" id="${fid}-name" name="name" type="text" maxlength="60" placeholder="z. B. Omega 3, Vitamin D, Creatine"
+                 value="${existing ? existing.name : ''}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"
+                 ${existing ? '' : raw('data-autofocus')}>
+          ${suggestions.length ? html`
+            <div class="chips" role="group" aria-label="Vorschläge">
+              ${suggestions.map((s) => html`<button type="button" class="chip" data-daily-suggest="${s}"><span>${s}</span></button>`)}
+            </div>` : ''}
+        </div>
+
+        <div class="field">
+          <span class="field-label">Rhythmus</span>
+          <div class="ndaily-sched" role="group" aria-label="Rhythmus wählen">
+            <button type="button" class="${cls('ndaily-sched-btn', schedule === 'daily' && 'is-active')}" data-daily-sched="daily" aria-pressed="${schedule === 'daily' ? 'true' : 'false'}">Täglich</button>
+            <button type="button" class="${cls('ndaily-sched-btn', schedule === 'interval' && 'is-active')}" data-daily-sched="interval" aria-pressed="${schedule === 'interval' ? 'true' : 'false'}">Alle X Tage</button>
+            <button type="button" class="${cls('ndaily-sched-btn', schedule === 'weekdays' && 'is-active')}" data-daily-sched="weekdays" aria-pressed="${schedule === 'weekdays' ? 'true' : 'false'}">Wochentage</button>
+          </div>
+        </div>
+
+        <div class="field" data-daily-interval ${schedule === 'interval' ? '' : raw('hidden')}>
+          <label class="field-label" for="${fid}-interval">Abstand in Tagen</label>
+          <div class="stepper">
+            <button type="button" class="stepper-btn" data-daily-step="-1" aria-label="Abstand verringern">${icon('minus')}</button>
+            <input class="stepper-input" id="${fid}-interval" name="interval" type="number" inputmode="numeric" min="2" max="30" value="${interval}">
+            <button type="button" class="stepper-btn" data-daily-step="1" aria-label="Abstand erhöhen">${icon('plus')}</button>
+          </div>
+          <div class="chips" role="group" aria-label="Häufige Abstände">
+            ${[2, 3, 7].map((n) => html`<button type="button" class="${cls('chip', interval === n && 'is-selected')}" data-daily-every="${n}" aria-pressed="${interval === n ? 'true' : 'false'}"><span>Alle ${n} Tage</span></button>`)}
+          </div>
+        </div>
+
+        <div class="field" data-daily-weekdays ${schedule === 'weekdays' ? '' : raw('hidden')}>
+          <span class="field-label">Wochentage</span>
+          <div class="ndaily-wd-grid" role="group" aria-label="Wochentage wählen">
+            ${WEEKDAYS_SHORT.map((lbl, idx) => {
+              const wd = idx + 1;
+              const on = weekdays.has(wd);
+              return html`<button type="button" class="${cls('ndaily-wd', on && 'is-active')}" data-daily-wd="${wd}" aria-pressed="${on ? 'true' : 'false'}">${lbl}</button>`;
+            })}
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="${fid}-start">Ab Datum</label>
+          <input class="input" id="${fid}-start" name="startDate" type="date" value="${startDate}">
+          <p class="field-hint">Ab diesem Tag läuft der Rhythmus automatisch weiter. Zwischentage bleiben bis zur Fälligkeit gesperrt.</p>
+        </div>
+
+        <div class="ndaily-preview" data-daily-preview>${previewText()}</div>
+        <p class="form-error" role="alert" hidden></p>
+      </form>`,
+    footer: html`
+      <div class="ndaily-foot">
+        <button type="submit" form="${fid}" class="btn btn--primary btn--lg btn--block">${existing ? 'Speichern' : 'Haken anlegen'}</button>
+        ${existing ? html`<button type="button" class="btn btn--danger-soft btn--lg btn--block" data-daily-delete>Haken löschen</button>` : ''}
+      </div>`,
     onMount(el, handle) {
+      const form = el.querySelector('form');
+      const nameInput = el.querySelector('input[name="name"]');
+      const intervalInput = el.querySelector('input[name="interval"]');
+      const startInput = el.querySelector('input[name="startDate"]');
+      const intervalBox = el.querySelector('[data-daily-interval]');
+      const wdBox = el.querySelector('[data-daily-weekdays]');
+      const previewEl = el.querySelector('[data-daily-preview]');
+      const errEl = el.querySelector('.form-error');
+
+      const syncUi = () => {
+        el.querySelectorAll('[data-daily-sched]').forEach((b) => {
+          const on = b.dataset.dailySched === schedule;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        if (intervalBox) intervalBox.hidden = schedule !== 'interval';
+        if (wdBox) wdBox.hidden = schedule !== 'weekdays';
+        if (intervalInput) intervalInput.value = String(interval);
+        el.querySelectorAll('[data-daily-every]').forEach((b) => {
+          const on = Number(b.dataset.dailyEvery) === interval;
+          b.classList.toggle('is-selected', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        el.querySelectorAll('[data-daily-wd]').forEach((b) => {
+          const on = weekdays.has(Number(b.dataset.dailyWd));
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        if (previewEl) patch(previewEl, previewText());
+      };
+
+      el.addEventListener('click', async (e) => {
+        const sug = e.target.closest('[data-daily-suggest]');
+        if (sug) {
+          if (nameInput) nameInput.value = sug.dataset.dailySuggest;
+          if (errEl) errEl.hidden = true;
+          haptic();
+          return;
+        }
+        const schedBtn = e.target.closest('[data-daily-sched]');
+        if (schedBtn) {
+          schedule = schedBtn.dataset.dailySched;
+          haptic();
+          syncUi();
+          return;
+        }
+        const stepBtn = e.target.closest('[data-daily-step]');
+        if (stepBtn) {
+          interval = clamp(interval + Number(stepBtn.dataset.dailyStep || 0), 2, 30);
+          haptic();
+          syncUi();
+          return;
+        }
+        const everyBtn = e.target.closest('[data-daily-every]');
+        if (everyBtn) {
+          interval = clamp(Number(everyBtn.dataset.dailyEvery || 2), 2, 30);
+          haptic();
+          syncUi();
+          return;
+        }
+        const wdBtn = e.target.closest('[data-daily-wd]');
+        if (wdBtn) {
+          const wd = Number(wdBtn.dataset.dailyWd);
+          if (weekdays.has(wd)) {
+            if (weekdays.size === 1) {
+              toast('Mindestens einen Wochentag ausgewählt lassen.');
+              return;
+            }
+            weekdays.delete(wd);
+          } else {
+            weekdays.add(wd);
+          }
+          haptic();
+          syncUi();
+          return;
+        }
+        if (e.target.closest('[data-daily-delete]') && existing) {
+          const ok = await confirmDialog({
+            title: `${existing.name} löschen?`,
+            message: 'Der Daily-Haken und seine bisherigen Abhak-Tage werden entfernt.',
+            confirmLabel: 'Löschen',
+            cancelLabel: 'Abbrechen',
+            danger: true,
+            iconName: 'trash'
+          });
+          if (!ok) return;
+          Nutri.deleteDaily(existing.id);
+          haptic();
+          handle.close();
+          if (onChanged) onChanged();
+          renderView('nutrition');
+          toast(`${existing.name} gelöscht`);
+        }
+      });
+
+      if (intervalInput) {
+        intervalInput.addEventListener('input', () => {
+          const v = Math.round(Number(intervalInput.value));
+          if (Number.isFinite(v) && v >= 2 && v <= 30) {
+            interval = v;
+            if (previewEl) patch(previewEl, previewText());
+          }
+        });
+      }
+      if (startInput) {
+        startInput.addEventListener('change', () => {
+          if (isValidIso(startInput.value)) {
+            startDate = startInput.value;
+            if (previewEl) patch(previewEl, previewText());
+          }
+        });
+      }
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = String(nameInput ? nameInput.value : '').trim().slice(0, 60);
+        if (!name) {
+          if (errEl) { errEl.textContent = 'Bitte einen Namen eingeben.'; errEl.hidden = false; }
+          if (nameInput) nameInput.focus();
+          return;
+        }
+        const pickedStart = startInput && isValidIso(startInput.value) ? startInput.value : startDate;
+        const rawInterval = intervalInput ? Math.round(Number(intervalInput.value)) : interval;
+        const cleanInterval = clamp(Number.isFinite(rawInterval) ? rawInterval : interval, 2, 30);
+        Nutri.saveDaily({
+          id: existing ? existing.id : uid('dl'),
+          name,
+          schedule,
+          interval: cleanInterval,
+          weekdays: Array.from(weekdays).sort((a, b) => a - b),
+          startDate: pickedStart,
+          createdAt: existing ? existing.createdAt : Date.now()
+        });
+        haptic('success');
+        handle.close();
+        if (onChanged) onChanged();
+        renderView('nutrition');
+        toast(existing ? `${name} aktualisiert` : `${name} angelegt`, { type: 'success' });
+      });
+    }
+  });
+}
+
+Actions['nutri-dailies'] = () => {
+  const date = nutriDate();
+  const dayLabel = relativeDay(date) || fmtDate(date, 'day');
+  const subtitleFor = () => {
+    const stat = Nutri.dailyStatusOn(date);
+    if (!Nutri.dailies.length) return 'Eigene Routinen & Supplements verwalten';
+    if (!stat.dueCount) return `${dayLabel} · nichts fällig`;
+    return `${dayLabel} · ${stat.doneCount} von ${stat.dueCount} erledigt`;
+  };
+
+  const renderDailyBody = () => {
+    const stat = Nutri.dailyStatusOn(date);
+    if (!Nutri.dailies.length) {
+      return html`<div class="card">${emptyState({
+        iconName: 'check-circle',
+        title: 'Noch keine Daily-Haken',
+        text: 'Lege z. B. Creatine, Omega 3 oder Vitamin D mit deinem eigenen Rhythmus an.'
+      })}</div>`;
+    }
+    return html`
+      <div class="ndaily-list">
+        ${stat.due.length ? stat.due.map((item) => {
+          const done = Nutri.isDailyDone(item.id, date);
+          return html`
+            <div class="${cls('ndaily-row', done && 'is-done')}" data-key="${item.id}">
+              <button type="button" class="ndaily-main" data-daily-toggle="${item.id}" aria-pressed="${done ? 'true' : 'false'}"
+                      aria-label="${item.name} für ${dayLabel}: ${done ? 'erledigt' : 'noch offen'}">
+                <span class="ndaily-check" aria-hidden="true">${done ? icon('check') : ''}</span>
+                <span class="ndaily-text">
+                  <span class="ndaily-title">${item.name}</span>
+                  <span class="ndaily-sub">${dailyScheduleLabel(item)} · ${done ? 'Erledigt' : 'Offen'}</span>
+                </span>
+              </button>
+              <button type="button" class="icon-btn ndaily-edit" data-daily-edit="${item.id}" aria-label="${item.name} bearbeiten">${icon('pencil')}</button>
+            </div>`;
+        }) : html`<p class="ndaily-empty-due">Für ${dayLabel.toLowerCase() === 'heute' ? 'heute' : dayLabel} ist kein Haken fällig.</p>`}
+
+        ${stat.locked.length ? html`
+          <p class="overline ndaily-sec-label">${date === todayIso() ? 'Heute nicht fällig' : 'An diesem Tag nicht fällig'}</p>
+          ${stat.locked.map((item) => {
+            const next = nextDailyDue(item, date);
+            const nextRel = next ? relativeDay(next) : null;
+            const dueHint = date < item.startDate
+              ? `Startet am ${fmtDate(item.startDate, 'day')}`
+              : (next ? `Wieder: ${nextRel || fmtDate(next, 'day')}` : 'Pausiert');
+            return html`
+              <div class="ndaily-row is-locked" data-key="${item.id}">
+                <button type="button" class="ndaily-main" disabled aria-label="${item.name}: ${dueHint}, an diesem Tag gesperrt">
+                  <span class="ndaily-check is-locked" aria-hidden="true">${icon('calendar')}</span>
+                  <span class="ndaily-text">
+                    <span class="ndaily-title">${item.name}</span>
+                    <span class="ndaily-sub">${dailyScheduleLabel(item)} · ${dueHint}</span>
+                  </span>
+                </button>
+                <button type="button" class="icon-btn ndaily-edit" data-daily-edit="${item.id}" aria-label="${item.name} bearbeiten">${icon('pencil')}</button>
+              </div>`;
+          })}` : ''}
+      </div>`;
+  };
+
+  Sheets.open({
+    title: 'Daily',
+    subtitle: subtitleFor(),
+    className: 'layer--tall',
+    body: renderDailyBody(),
+    footer: html`<button type="button" class="btn btn--primary btn--lg btn--block" data-daily-add>${icon('plus')}Neuen Haken anlegen</button>`,
+    onMount(el) {
       const refresh = () => {
         const b = el.querySelector('.panel-body');
-        if (b) patch(b, renderTplBody());
+        if (b) patch(b, renderDailyBody());
+        const sub = el.querySelector('.panel-sub');
+        if (sub) sub.textContent = subtitleFor();
       };
-      el.addEventListener('click', async (e) => {
-        if (e.target.closest('[data-tpl-save]')) {
-          const vals = await formSheet({
-            title: 'Vorlage benennen',
-            submitLabel: 'Vorlage speichern',
-            fields: [{ name: 'name', label: 'Name der Vorlage', value: `Mahlzeit ${fmtDate(date, 'short')}`, required: true }]
-          });
-          if (!vals || !vals.name) return;
-          const items = entries.map((x) => ({
-            name: x.name,
-            grams: x.grams,
-            per100: x.per100,
-            ...(x.foodId ? { foodId: x.foodId } : {}),
-            ...(x.quick ? { quick: true } : {})
-          }));
-          Nutri.saveTemplate({ id: uid('tpl'), name: vals.name, items, createdAt: Date.now() });
-          haptic('success');
-          toast('Vorlage gespeichert', { type: 'success' });
-          renderView('nutrition');
-          refresh();
-          return;
-        }
-        const logBtn = e.target.closest('[data-tpl-log]');
-        if (logBtn) {
-          const tpl = Nutri.templates.find((x) => x.id === logBtn.dataset.tplLog);
-          if (!tpl) return;
-          const time = nowHHMM();
-          const newEntries = tpl.items.map((it) => normNutriEntry({
-            id: uid('ne'),
-            date,
-            time,
-            foodId: it.foodId || null,
-            name: it.name,
-            grams: it.grams,
-            quick: Boolean(it.quick),
-            per100: it.per100
-          })).filter(Boolean);
-          if (newEntries.length) {
-            Nutri.saveEntries(newEntries);
-            haptic('success');
-            handle.close();
-            renderView('nutrition');
-            toast(`${tpl.name} eingetragen`, { type: 'success' });
-          }
-          return;
-        }
-        const delBtn = e.target.closest('[data-tpl-del]');
-        if (delBtn) {
-          Nutri.deleteTemplate(delBtn.dataset.tplDel);
+      el.addEventListener('click', (e) => {
+        const toggleBtn = e.target.closest('[data-daily-toggle]');
+        if (toggleBtn && !toggleBtn.disabled) {
+          Nutri.toggleDaily(toggleBtn.dataset.dailyToggle, date);
           haptic();
           renderView('nutrition');
           refresh();
+          return;
+        }
+        if (e.target.closest('[data-daily-add]')) {
+          openDailyEditor(null, date, refresh);
+          return;
+        }
+        const editBtn = e.target.closest('[data-daily-edit]');
+        if (editBtn) {
+          const item = Nutri.dailyItem(editBtn.dataset.dailyEdit);
+          if (item) openDailyEditor(item, date, refresh);
         }
       });
     }
@@ -11936,6 +12382,7 @@ if (window.__IRONLOG_TEST__ && typeof window.__IRONLOG_TEST__ === 'object') {
     finishDraft, calendarMonth, upsertSession,
     html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion,
     normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros, normCreatineList,
+    DAILY_CREATINE_ID, defaultDailies, normDailyItem, normDailyList, normDailyLog, isDailyDue, nextDailyDue, upcomingDailyDates, dailyScheduleLabel, calcMealStreak, applyBackup,
     detectSetPR, computeMuscleHeatmap, hasSidedMeasures, draftSiblingSets, draftPrScope, prChipLabel, factoryReset, savedWorkSets,
     fmtSetShort, offToPrefill
   });

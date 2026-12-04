@@ -27,7 +27,7 @@
   --r-xl: 28px;
   --card-p: 18px;
   --page-max: 680px;
-  --tabbar-h: 68px;
+  --tabbar-h: 66px;
   --gap-view: 20px;
   /* gemeinsame Flächen-Schatten (dunkel: keine, die Tonwerte tragen die Tiefe) */
   --elev-1: none;
@@ -109,25 +109,7 @@ body { font-family: var(--font); letter-spacing: -0.008em; -webkit-tap-highlight
 .appbar-actions .icon-btn .icon { width: 20px; height: 20px; }
 .appbar-extra { padding-bottom: 12px; }
 
-/* ---------- Tab-Leiste: schwebende Glasleiste mit Indikator-Kapsel ----------
-   Der Indikator sitzt (wie bei Material 3 und der iOS-Tabbar) nur hinter dem Symbol. */
-.tabbar {
-  width: min(calc(100% - 24px), 460px); padding: 6px; border-radius: 30px;
-  border: 0.5px solid var(--line-2);
-}
-/* Die Kapsel ist so breit wie eine Tab-Zelle (Prozent = Breite der Leiste, unabhängig von 100vw, Scrollbalken,
-   Querformat oder iPad) und wird per clip-path auf 58 pt hinter dem Symbol beschnitten. */
-.tabbar::after {
-  top: 9px; bottom: auto; left: 6px; width: calc((100% - 12px) / 5); height: 32px; border-radius: 0;
-  clip-path: inset(0 calc(50% - 29px) round 16px);
-  background: var(--pill-grad); box-shadow: none;
-  transition: transform 360ms var(--ease-spring);
-}
-.tab-ico { position: relative; width: 58px; height: 32px; border-radius: 16px; }
-.tab { min-height: 54px; gap: 3px; color: var(--ink-3); font-size: 0.6875rem; font-weight: 650; }
-.tab.is-active { color: var(--ink); }
-.tab.is-active .tab-ico { color: var(--accent); }
-.tab .icon { width: 22px; height: 22px; }
+/* ---------- Tab-Leiste: umschlossene Kapsel aus base.css (wie ironlog-test) */
 .tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body::after { height: calc(var(--tabbar-h) + var(--sab) + 40px); }
 
@@ -320,11 +302,9 @@ button.row:active, label.row:active { background: var(--surface-2); }
   .appbar-title { font-size: 2.5rem; }
 }
 
-/* Sehr schmale Geräte (iPhone SE 1. Gen., kleine Android-Handys): Leiste breiter, Kapsel schmaler */
+/* Sehr schmale Geräte (iPhone SE 1. Gen., kleine Android-Handys): Leiste breiter, Schrift etwas kleiner */
 @media (max-width: 360px) {
-  .tabbar { width: calc(100% - 12px); padding: 4px; }
-  .tabbar::after { top: 7px; left: 4px; width: calc((100% - 8px) / 5); clip-path: inset(0 calc(50% - 23px) round 16px); }
-  .tab-ico { width: 46px; }
+  .tabbar { width: calc(100% - 12px); }
   .tab { font-size: 0.625rem; letter-spacing: -0.01em; }
   .appbar-title { font-size: 1.875rem; }
   .session-title { font-size: 1.625rem; }
