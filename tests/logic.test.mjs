@@ -1609,5 +1609,47 @@ describe('Daily-Menü & Mahlzeiten-Serie', () => {
       count: 1, activeToday: true, best: 4
     });
   });
+
+  test('Verbrauch bleibt bei unregelmäßigen Wiegezeiten, Abend-Ausreißern und Kalorienwechseln stabil', () => {
+    // Szenario 1: Wahrer Verbrauch = 2450 kcal, Essen = 2200 kcal (−0,23 kg/Woche),
+    // gemischt morgens/abends gewogen (±0,7 kg Rauschen), manche Tage ausgelassen + Ausreißer (+1,1 kg) am Schluss
+    const kcal = new Map();
+    const rawW = [];
+    const offsets = [-0.6, 0.5, -0.4, 0.7, -0.3, 0.4, -0.5, 0.6, -0.2, 0.3];
+    for (let i = 42; i >= 0; i--) {
+      const d = app.addDays(TODAY, -i);
+      kcal.set(d, 2200);
+      if (i % 4 === 1) continue;
+      const trueKg = 82 - (42 - i) * (250 / 7700);
+      const noise = offsets[i % offsets.length] + (i === 0 ? 1.1 : i === 2 ? -0.6 : 0);
+      rawW.push({ id: `n${i}`, date: d, kg: Math.round((trueKg + noise) * 10) / 10, createdAt: i });
+    }
+    const weights = app.normWeightList(rawW);
+    const seq = [];
+    for (let back = 5; back >= 0; back--) {
+      const day = app.addDays(TODAY, -back);
+      const r = app.estimateTdee(weights.filter((w) => w.date <= day), kcal, day, [], { heightCm: 180, sex: 'm' });
+      assert.equal(r.ok, true);
+      assert.equal(r.source, 'data');
+      seq.push(r.tdee);
+    }
+    // Kein Sprung um 200+ kcal innerhalb von 5 Tagen trotz starker Wiege-Schwankungen
+    assert.ok(Math.max(...seq) - Math.min(...seq) <= 100, `Spanne über 5 Tage: ${seq.join(', ')}`);
+    near(seq[seq.length - 1], 2450, 120);
+
+    // Szenario 2: Kalorienwechsel mitten im Zeitraum (erst 2000 kcal, dann 2800 kcal bei passendem Gewichtsverlauf)
+    const kcalShift = new Map();
+    const shiftW = [];
+    let kg = 80;
+    for (let i = 34; i >= 0; i--) {
+      const d = app.addDays(TODAY, -i);
+      const intake = i > 17 ? 2000 : 2800;
+      kcalShift.set(d, intake);
+      shiftW.push({ id: `s${i}`, date: d, kg: Math.round(kg * 10) / 10, createdAt: i });
+      kg += (intake - 2450) / 7700;
+    }
+    const rShift = app.estimateTdee(app.normWeightList(shiftW), kcalShift, TODAY, [], { heightCm: 180, sex: 'm' });
+    near(rShift.tdee, 2450, 40);
+  });
 });
 

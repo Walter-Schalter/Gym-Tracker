@@ -6970,26 +6970,29 @@ function forecastHint(fc, trend) {
 }
 
 /* ---------- Energiebilanz-Engine ---------------------------------------------------------
-   Schätzt den realen Tagesverbrauch aus Gewichtstrend und gegessenen Kalorien und trennt ihn in
+   Schätzt den realen Tagesverbrauch aus kumulativer Energiebilanz und Körpergewicht und trennt ihn in
      Ruhe  = Grundumsatz + Alltagsbewegung + Verdauung (BMR + NEAT + TEF)
      Training = Ruhe + Trainingsverbrauch einer Einheit (EAT)
-   Robust gegen Wasser-/Glykogenschwankungen:
-     · Gewicht als exponentiell geglätteter Trend (EWMA), Tagesschritte auf ±0,15 kg begrenzt
-     · nur Tage mit echter Ernährungserfassung (> 800 kcal) zählen; Lücken werden nicht als 0 kcal gerechnet
-     · der Ruhe-Verbrauch wird mit einem gedämpften 1D-Kalman-Filter Tag für Tag nachgeführt – neuere Tage
-       zählen mehr, mit jedem vollständigen Tag steigt die Genauigkeit
+   Robust auch bei unregelmäßigen Wiegezeiten (±Wasser-/Mageninhalt) und Lücken:
+     · Kumulative Bilanz-Regression über alle Wiegungen statt störanfälliger Tag-zu-Tag-Differenzen
+     · Huber-Gewichtung dämpft einzelne Wiege-Ausreißer (z. B. Abend- vs. Morgenmessung) automatisch
+     · Weiche Zeitgewichtung statt harter Fensterkante verhindert Sprünge beim Herausfallen alter Tage
+     · Bei wenigen Daten sanfte bayessche Mischung mit dem Körperdaten-Anker (BMR × 1,2)
    Alles rein informativ: Ziele werden weder vorgeschlagen noch geändert. Keine neuen Speicherfelder.
    ------------------------------------------------------------------------------------------ */
 const ENERGY = {
   alphaTrend: 0.25,        // Anzeige-Trend (≈ 7 Tage)
-  alphaEnergy: 0.12,       // Trend für die Energiebilanz (ruhiger)
+  alphaEnergy: 0.12,       // Trend für die Energiebilanz (behalten für Abwärtskompatibilität)
   maxKgPerDay: 0.15,       // plausibler Gewebe-Wandel je Tag (≈ ±1.150 kcal)
   minKcalDay: 800,         // darunter gilt ein Tag als unvollständig erfasst
   window: 28,              // Auswertungsfenster
-  lookback: 56,            // Vorlauf für den Gewichtstrend
+  lookback: 56,            // Rückblick für Gewichtstrend und kumulative Bilanz
+  recencyTau: 24,          // Zeitkonstante (Tage) für sanft abklingendes Gewicht älterer Wiegungen
+  minScaleSigma: 0.28,     // Mindest-Messrauschen der Waage (kg) bei wechselnden Wiegezeiten
   warmupDays: 4,           // die ersten Tage nach der ersten Messung: Trend noch nicht eingeschwungen
   kalmanR: 350 * 350,      // Messrauschen eines Tages (kcal²)
   kalmanQ: 15 * 15,        // erlaubte Drift des Ruhe-Verbrauchs je Tag (kcal²)
+  priorSd: 300,            // Unsicherheit des Körperdaten-Startwerts (kcal)
   defaultKg: 75            // falls (noch) kein Gewicht für die Trainingsschätzung vorliegt
 };
 
@@ -7458,10 +7461,8 @@ function estimateTdee(all, kcalByDate, today, sessions = [], profile = null, win
   result.sessions = sessionCount;
   result.eatAvg = Math.round(eatAvg);
 
-  let flooredObs = 0;
   const finish = (rest, sd, n, intakeAvg, source) => {
-    // Untergrenze greift, wenn das Ergebnis darunter läge ODER die Mehrzahl der Tage auf sie angehoben wurde
-    const floored = rest < floor - 0.5 || (n > 0 && flooredObs > n / 2);
+    const floored = rest < floor - 0.5;
     rest = Math.max(rest, floor);
     result.floored = floored;
     const days = windowDays;
@@ -7481,15 +7482,12 @@ function estimateTdee(all, kcalByDate, today, sessions = [], profile = null, win
   };
 
   const priorRest = anchor ? anchor.bmr * 1.2 : null;
-  // „Genug Wiegungen“ wird am selben Zeitraum gemessen, über den der Trend läuft – sonst kippt die Schätzung bei
-  // seltenem Wiegen (alle 10–14 Tage) je nach Tag zwischen Startwert und Daten hin und her.
+  // „Genug Wiegungen“ wird am längeren Rückblick gemessen – verhindert Hin-und-Her-Kippen bei seltenem Wiegen
   const lookFrom = addDays(today, -(ENERGY.lookback - 1));
   const lookPts = kgs.filter((w) => w.date >= lookFrom && w.date <= today);
   const tooFewWeights = lookPts.length < 3 || (dayIndex(lookPts[lookPts.length - 1].date) - dayIndex(lookPts[0].date)) < 7;
   if (winPts.length) result.spanDays = dayIndex(winPts[winPts.length - 1].date) - dayIndex(winPts[0].date);
 
-  // Beobachtungen nur, wenn genug Wiegungen für einen Trend da sind
-  const obs = [];
   let intakeSum = 0;
   let intakeDays = 0;
   for (let d = from; d <= yesterday; d = addDays(d, 1)) {
@@ -7497,34 +7495,39 @@ function estimateTdee(all, kcalByDate, today, sessions = [], profile = null, win
     if (intake > ENERGY.minKcalDay) { result.trackedDays++; intakeSum += intake; intakeDays++; }
   }
   const intakeAvg = intakeDays ? intakeSum / intakeDays : null;
-  if (!tooFewWeights) {
-    const series = weightTrendSeries(kgs, ENERGY.alphaEnergy, addDays(today, -(ENERGY.lookback - 1)), today);
-    const display = weightTrendSeries(kgs, ENERGY.alphaTrend, addDays(today, -(ENERGY.lookback - 1)), today);
+
+  // Zusammenhängenden Erfassungszeitraum bestimmen (einzelne fehlende Tage ≤ 6 werden sauber überbrückt;
+  // längere ungetrackte Pausen ≥ 7 Tage schneiden davor ab, damit nichts Ungetracktes verzerrt).
+  let trackStart = null;
+  let gapRun = 0;
+  for (let d = yesterday; d >= lookFrom; d = addDays(d, -1)) {
+    const intake = kcalByDate.get(d);
+    if (intake > ENERGY.minKcalDay) {
+      trackStart = d;
+      gapRun = 0;
+    } else if (trackStart !== null) {
+      gapRun += 1;
+      if (gapRun >= 7) break;
+    }
+  }
+
+  let regPts = [];
+  if (!tooFewWeights && trackStart !== null) {
+    const display = weightTrendSeries(kgs, ENERGY.alphaTrend, lookFrom, today);
     const tNow = display.map.get(today);
     const tWeek = display.map.get(addDays(today, -7));
     result.trendKg = tNow === undefined ? null : Math.round(tNow * 10) / 10;
     result.slopePerWeek = tNow !== undefined && tWeek !== undefined ? tNow - tWeek : null;
-    const usableFrom = addDays(series.first, ENERGY.warmupDays);
-    const lastDay = series.last < yesterday ? series.last : yesterday;
-    for (let d = from; d <= lastDay; d = addDays(d, 1)) {
-      const intake = kcalByDate.get(d);
-      if (!(intake > ENERGY.minKcalDay) || d < usableFrom) continue;
-      const t0 = series.map.get(addDays(d, -1));
-      const t1 = series.map.get(d);
-      if (t0 === undefined || t1 === undefined) continue;
-      let dKg = clamp(t1 - t0, -ENERGY.maxKgPerDay, ENERGY.maxKgPerDay);
-      // Taillen-Check: Gewicht steigt, Taille nicht → überwiegend Wasser/Glykogen, Anstieg halbieren
-      if (dKg > 0 && waistSteady(all, d) === true) dKg *= 0.5;
-      const total = intake - dKg * KCAL_PER_KG;
-      const ex = eat.get(d);
-      obs.push({ date: d, rest: total - (ex ? ex.kcal : 0) });
-    }
+    regPts = lookPts.filter((w) => w.date >= trackStart);
   }
-  result.validDays = obs.length;
 
-  // Mit Startwert (Körperdaten) fließt jede einzelne Beobachtung gedämpft ein – kein harter Wechsel bei 7 Tagen.
-  // Ohne Startwert braucht es mindestens 7 Beobachtungen.
-  if (!obs.length || (priorRest === null && obs.length < 7)) {
+  const regSpanDays = regPts.length >= 2 ? dayIndex(regPts[regPts.length - 1].date) - dayIndex(regPts[0].date) : 0;
+  const validDays = regPts.length >= 2 ? Math.min(result.trackedDays, Math.max(1, regSpanDays)) : 0;
+  result.validDays = validDays;
+
+  // Ohne Körperdaten braucht es mind. 7 erfasste Tage im Fenster und mind. 2 Wiegungen im getrackten Zeitraum.
+  // Mit Körperdaten fließen schon wenige Tage bayessch gedämpft ein.
+  if (tooFewWeights || regPts.length < 2 || !validDays || (priorRest === null && result.trackedDays < 7)) {
     if (priorRest !== null) return finish(priorRest, 400, 0, intakeAvg, 'prior');
     result.reason = tooFewWeights
       ? `Für die Schätzung: mind. 3 Wiegungen über 7 Tage – oder Größe & Geschlecht angeben`
@@ -7534,21 +7537,98 @@ function estimateTdee(all, kcalByDate, today, sessions = [], profile = null, win
     return result;
   }
 
-  // Bayessch gedämpft (1D-Kalman): Start beim physiologischen Prior, dann übernehmen die echten Tage
-  let x = priorRest !== null ? priorRest : meanOf(obs.slice(0, Math.min(7, obs.length)).map((o) => clamp(o.rest, 800, 6000)));
-  let P = priorRest !== null ? 300 * 300 : 500 * 500;
-  let prev = obs[0].date;
-  for (const o of obs) {
-    const gap = Math.max(1, dayIndex(o.date) - dayIndex(prev));
-    P += ENERGY.kalmanQ * gap;
-    if (floor && o.rest < floor) flooredObs++;
-    const z = clamp(o.rest, Math.max(600, floor), 7000);
-    const K = P / (P + ENERGY.kalmanR);
-    x += K * (z - x);
-    P *= 1 - K;
-    prev = o.date;
+  // Kumulative Energiebilanz: S(d) − 7700·W(d) ≈ const + R·(d − d0)
+  // Weil direkt alle Wiegungen gegen die aufsummierten genauen Kalorien gefittet werden,
+  // heben sich schwankende Wiegezeiten (±Wasser/Mageninhalt) zuverlässig heraus statt als Sprung zu wirken.
+  const d0 = regPts[0].date;
+  const dLast = regPts[regPts.length - 1].date;
+  const regEat = eatByDate(sessions, kgs, d0, yesterday);
+  let regSum = 0;
+  let regCount = 0;
+  for (let d = d0; d < dLast; d = addDays(d, 1)) {
+    const inc = kcalByDate.get(d);
+    if (inc > ENERGY.minKcalDay) { regSum += inc; regCount++; }
   }
-  return finish(x, Math.sqrt(P), obs.length, intakeAvg, 'data');
+  const fillIntake = regCount ? regSum / regCount : (intakeAvg || 0);
+  const S = new Map([[d0, 0]]);
+  let cum = 0;
+  let netSum = 0;
+  for (let d = d0; d < dLast; d = addDays(d, 1)) {
+    const inc = kcalByDate.get(d);
+    const cal = inc > ENERGY.minKcalDay ? inc : fillIntake;
+    const ex = regEat.get(d);
+    const net = cal - (ex ? ex.kcal : 0);
+    cum += net;
+    netSum += net;
+    S.set(addDays(d, 1), cum);
+  }
+
+  const rows = regPts.map((w) => {
+    const x = dayIndex(w.date) - dayIndex(d0);
+    return { x, y: (S.get(w.date) || 0) - KCAL_PER_KG * w.kg, w: Math.exp(-(regSpanDays - x) / ENERGY.recencyTau) };
+  });
+
+  // Huber-IRLS: einzelne Ausreißer durch spätes/frühes Wiegen bekommen automatisch weniger Gewicht
+  let h = rows.map(() => 1);
+  let a = 0;
+  let b = priorRest !== null ? priorRest : (fillIntake || 2200);
+  for (let it = 0; it < 8; it++) {
+    let sw = 0; let sx = 0; let sy = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const ui = rows[i].w * h[i];
+      sw += ui; sx += ui * rows[i].x; sy += ui * rows[i].y;
+    }
+    const mx = sx / sw;
+    const my = sy / sw;
+    let num = 0; let den = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const ui = rows[i].w * h[i];
+      const dx = rows[i].x - mx;
+      num += ui * dx * (rows[i].y - my);
+      den += ui * dx * dx;
+    }
+    if (den > 0) b = num / den;
+    a = my - b * mx;
+    const absRes = rows.map((r) => Math.abs(r.y - (a + b * r.x))).sort((p, q) => p - q);
+    const mad = absRes[Math.floor(absRes.length / 2)] / 0.6745;
+    const delta = 1.345 * Math.max(ENERGY.minScaleSigma * KCAL_PER_KG, mad);
+    h = rows.map((r) => {
+      const e = Math.abs(r.y - (a + b * r.x));
+      return e <= delta ? 1 : delta / e;
+    });
+  }
+
+  // Taillen-Check nur auf den Netto-Gesamttrend anwenden (vermeidet Aufwärts-Verzerrung durch Wiege-Schwankungen)
+  const fittedKgPerDay = (netSum / regSpanDays - b) / KCAL_PER_KG;
+  let slopeRest = b;
+  if (fittedKgPerDay > 0 && waistSteady(all, yesterday) === true) {
+    slopeRest += 0.5 * fittedKgPerDay * KCAL_PER_KG;
+  }
+
+  let sw = 0; let sx = 0;
+  for (let i = 0; i < rows.length; i++) { const ui = rows[i].w * h[i]; sw += ui; sx += ui * rows[i].x; }
+  const mx = sx / sw;
+  let ssx = 0; let numVar = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const ui = rows[i].w * h[i];
+    const dx = rows[i].x - mx;
+    ssx += ui * dx * dx;
+    numVar += ui * ui * dx * dx;
+  }
+  const absResKg = rows.map((r) => Math.abs(r.y - (a + b * r.x)) / KCAL_PER_KG).sort((p, q) => p - q);
+  const sigmaKg = Math.max(ENERGY.minScaleSigma, absResKg[Math.floor(absResKg.length / 2)] / 0.6745);
+  const varData = ssx > 0 ? Math.pow(sigmaKg * KCAL_PER_KG, 2) * (numVar / (ssx * ssx)) : Infinity;
+  const dataRest = clamp(slopeRest, 600, 7000);
+
+  let rest = dataRest;
+  let sd = Number.isFinite(varData) ? Math.sqrt(varData) : 400;
+  if (priorRest !== null) {
+    const varPrior = ENERGY.priorSd * ENERGY.priorSd;
+    const wData = Number.isFinite(varData) ? varPrior / (varPrior + varData) : 0;
+    rest = priorRest + wData * (dataRest - priorRest);
+    sd = Math.sqrt(Number.isFinite(varData) ? 1 / (1 / varPrior + 1 / varData) : varPrior);
+  }
+  return finish(rest, sd, validDays, intakeAvg, 'data');
 }
 
 /** Eiweiß je kg Körpergewicht (null ohne Gewicht). */
@@ -10578,7 +10658,7 @@ function bodyMarkup() {
       ${S.ui.body.info ? html`
         <div class="binfo">
           ${tdee.ok && tdee.anchor ? html`<p class="hint bnote num">Grundumsatz ≈ ${fmtNum(tdee.anchor.bmr, 0)} kcal ${tdee.anchor.method === 'katch' ? `(Katch-McArdle · KFA ${fmtNum(tdee.anchor.bodyFat, 1)} %, Navy/RFM)` : '(Mifflin-St Jeor)'}</p>` : ''}
-          <p class="hint bnote">Verbrauch nur zur Orientierung (7.700 kcal ≈ 1 kg Körpermasse) – deine Ernährungsziele bleiben unverändert.</p>
+          <p class="hint bnote">Berechnet aus deiner gesamten Kalorienbilanz und dem Gewichtsverlauf (7.700 kcal ≈ 1 kg) – Ausreißer durch unterschiedliche Wiegezeiten werden automatisch gedämpft. Deine Ernährungsziele bleiben unverändert.</p>
         </div>` : ''}
     </section>
 

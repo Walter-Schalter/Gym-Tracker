@@ -2,6 +2,9 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.4.1 – 08.12.2026
+- **Geschätzter Tagesverbrauch deutlich ruhiger & genauer:** Statt empfindlicher Tag-zu-Tag-Differenzen wird nun die gesamte kumulative Kalorienbilanz per robuster Ausgleichsrechnung (Huber-Ausreißerschutz + weiche Zeitgewichtung) auf alle Wiegungen gelegt – einzelne frühe oder späte Wiegezeiten führen nicht mehr zu 200+ kcal Sprüngen.
+
 ## 4.4.0 – 04.12.2026
 - **Ernährung – Daily-Menü (statt Vorlagen & Einzel-Creatine):** Eigene Haken (z. B. Creatine, Omega 3, Vitamin D) mit eigenem Rhythmus anlegen (täglich, alle X Tage oder ausgewählte Wochentage); geplante Tage laufen automatisch weiter und werden erst am fälligen Tag zum Abhaken freigegeben.
 - **Ernährung – Mahlzeiten-Serie:** Kleine Flamme direkt neben dem Datum zeigt die Serie an aufeinanderfolgenden getrackten Tagen.

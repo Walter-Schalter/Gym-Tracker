@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.4.0';
-export const APP_BUILD = '4.4.0-pulse';
+export const APP_VERSION = '4.4.1';
+export const APP_BUILD = '4.4.1-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,13 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.4.1',
+    date: '2026-12-08',
+    items: [
+      'Geschätzter Tagesverbrauch deutlich genauer & ruhiger: Rechnet jetzt über die gesamte kumulative Kalorienbilanz statt anfälliger Tagessprünge und dämpft Ausreißer durch unterschiedliche Wiegezeiten automatisch.'
+    ]
+  },
   {
     v: '4.4.0',
     date: '2026-12-04',
