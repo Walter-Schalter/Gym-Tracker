@@ -2,6 +2,9 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.5.1 – 11.12.2026
+- **Aufgeräumte Übersicht in allen Tabs (einklappbare Detailkarten):** Detailkarten wie Wochenplan, Muskelgruppen-Volumen, Konsistenz & Symmetrie, Bestwerte, Geräte-Verlauf, Aktuelle Maße, Körper-Analyse (Figur & Heatmap), Tageswerte unter Ernährung sowie das Farbschema unter Daten starten jetzt eingeklappt mit kompakter Zusammenfassung und öffnen sich bei Bedarf mit einem Tipp.
+
 ## 4.5.0 – 11.12.2026
 - **Statistik › Fortschritt – „Wochenstand“:** Neuer aktiver Wochenvergleich für echte Trainingswerte (Gewicht, Wiederholungen inkl. Partials und Volumen – ohne geschätztes 1RM). Standardmäßig als Hauptansicht unter Fortschritt, jederzeit umschaltbar auf den gewohnten Übungsverlauf.
 - **3 Vergleichs-Modi:** Vergleich gegen die **Vorwoche** (mit automatischem Rückfall auf die letzte Einheit davor bei Pause/Krankheit), den **Ø der letzten 4 aktiven Wochen** oder jede beliebige **Kalenderwoche** (z. B. KW 16 vs. KW 50).

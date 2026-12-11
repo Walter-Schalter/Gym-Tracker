@@ -299,6 +299,8 @@ await check('Körperprofil: Größe & Geschlecht bleiben gespeichert, Verbrauch 
   await p.locator('[data-act="stats-tab"][data-v="body"]').click(); await p.waitForTimeout(300);
   assert.equal(await p.locator('[data-change="body-height"]').inputValue(), '180');
   assert.equal(await p.locator('[data-change="body-sex"]').inputValue(), 'm');
+  assert.equal(await p.locator('.bfig').count(), 0);
+  await p.locator('[data-act="fold-card"][data-fold="body-viz"]').click(); await p.waitForTimeout(250);
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT, fullPage: false });
   await p.waitForSelector('.bfig .bfig-stroke path');
   assert.equal(await p.locator('#bh-list').count(), 0);                       // Check-ins eingeklappt
@@ -665,6 +667,8 @@ await check('Farbschema: Auswahl unter Daten stellt die App um, bleibt nach Neul
   await closeChangelog(p);
   await p.click('.tab[data-tab="data"]'); await p.waitForTimeout(250);
   const opts = p.locator('.theme-opt');
+  assert.equal(await opts.count(), 0);
+  await p.locator('[data-act="fold-card"][data-fold="data-theme"]').click(); await p.waitForTimeout(250);
   assert.equal(await opts.count(), 9);
   assert.equal(await p.locator('.theme-opt[aria-checked="true"]').getAttribute('data-id'), 'graphit', 'Standard ist Graphit');
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'Auswahl passt in die Breite');
@@ -851,12 +855,14 @@ await check('Unterarm und Unterschenkel: im Check-in erfassen (L/R, entspannt/an
   const saved = await p.evaluate(() => new Promise((res) => { const rq = indexedDB.open('GymProgressDB', 1); rq.onsuccess = () => { const g = rq.result.transaction(['meta']).objectStore('meta').get('bodyWeights'); g.onsuccess = () => res(g.result.value[0].m); }; }));
   assert.deepEqual(saved, { forearmL_r: 31, forearmL_t: 32.8, forearmR_r: 31.5, forearmR_t: 32.4, calfL_r: 41, calfL_t: 42.6, calfR_r: 40.5, calfR_t: 41 });
   // Figur: Werte je Seite und vier Farbzonen (zwei Unterarme, zwei Unterschenkel)
+  await p.locator('[data-act="fold-card"][data-fold="body-viz"]').click(); await p.waitForTimeout(250);
   const fig = (await p.locator('.bfig-svg').textContent()).replace(/\s+/g, ' ');
   assert.match(fig, /Unterarm L 31 cm ?R 31,5 cm/);
   assert.match(fig, /Unterschenkel L 41 cm ?R 40,5 cm/);
   assert.equal(await p.locator('.bfig-zones rect').count(), 4);
   assert.equal(await p.evaluate(() => { const s = document.querySelector('.bfig-svg').getBoundingClientRect(); return [...document.querySelectorAll('.bfig-svg text')].every((t) => { const r = t.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1 && r.bottom <= s.bottom + 1; }); }), true, 'Beschriftung bleibt im Bild');
   // Tabelle „Aktuelle Maße“
+  await p.locator('[data-act="fold-card"][data-fold="body-measures"]').click(); await p.waitForTimeout(250);
   const table = (await p.locator('.bm-table').first().innerText()).replace(/\u00AD/g, '').replace(/\s+/g, ' ');   // weiche Trennstelle in „Unter­schenkel“
   assert.match(table, /Unterarm links 31 32,8 Unterarm rechts 31,5 32,4/);
   assert.match(table, /Unterschenkel links 41 42,6 Unterschenkel rechts 40,5 41/);
@@ -1349,18 +1355,34 @@ await check('Statistik › Fortschritt: Wochenstand mit Nachhol-Erkennung, Vorwo
   await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(200);
   await p.click('[data-act="stats-tab"][data-v="progress"]'); await p.waitForTimeout(300);
 
-  // Standardansicht ist Wochenstand (ohne e1RM-Hinweis)
+  // Standardansicht ist Wochenstand (ohne e1RM-Hinweis); Detailkarten starten eingeklappt
   assert.equal(await p.locator('[data-act="prog-view"][data-v="week"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await p.locator('#wr-hero-title').count(), 1);
+  assert.equal(await p.locator('.wr-plan-item').count(), 0);
+  assert.equal(await p.locator('.wr-mrow').count(), 0);
+  assert.equal(await p.locator('.wr-ex-head').count(), 0);
+  assert.equal(/1RM/i.test(await p.locator('#view-stats').innerText()), false, 'Wochenstand arbeitet ohne e1RM');
+
+  // Detailkarten aufklappen
+  await p.locator('[data-act="fold-card"][data-fold="wr-plan"]').click(); await p.waitForTimeout(200);
+  await p.locator('[data-act="fold-card"][data-fold="wr-muscles"]').click(); await p.waitForTimeout(200);
+  await p.locator('[data-act="fold-card"][data-fold="wr-exercises"]').click(); await p.waitForTimeout(250);
+
   const txt = await p.locator('#view-stats').innerText();
   assert.match(txt, /Mi nachgeholt/);
   assert.match(txt, /\+5 kg|\+2 Wdh\./);
   assert.equal(/1RM/i.test(txt), false, 'Wochenstand arbeitet ohne e1RM');
   assert.ok(await p.locator('.wr-mrow').count() >= 1);
 
-  // Übungszeile aufklappen
+  // Übungszeile aufklappen & Session-Gruppe ein-/ausklappen
   await p.locator('.wr-ex-head').first().click(); await p.waitForTimeout(300);
   assert.equal(await p.locator('.wr-ex.is-open').count(), 1);
   assert.match(await p.locator('.wr-ex.is-open .wr-ex-voldelta').innerText(), /Volumen-Unterschied/);
+  const firstGrp = p.locator('[data-act="wr-grp-toggle"]').first();
+  await firstGrp.click(); await p.waitForTimeout(200);
+  assert.equal(await firstGrp.getAttribute('aria-expanded'), 'false');
+  await firstGrp.click(); await p.waitForTimeout(200);
+  assert.equal(await firstGrp.getAttribute('aria-expanded'), 'true');
 
   // Ø 4 Wo. und KW wählen (KW 16)
   await p.click('[data-act="wr-mode"][data-v="avg4"]'); await p.waitForTimeout(200);
@@ -1383,13 +1405,29 @@ await check('Statistik › Fortschritt: Wochenstand mit Nachhol-Erkennung, Vorwo
   await p.evaluate(() => { document.documentElement.removeAttribute('data-theme'); document.documentElement.removeAttribute('data-kind'); });
   await p.waitForTimeout(350);
 
-  // Umschalten auf Übungsdiagramm bleibt voll erhalten
+  // Umschalten auf Übungsdiagramm bleibt voll erhalten; Bestwerte & Verlauf einklappbar
   await p.click('[data-act="prog-view"][data-v="exercise"]'); await p.waitForTimeout(250);
   assert.equal(await p.locator('#prog-ex').count(), 1);
   assert.equal(await p.locator('#prog-chart').count(), 1);
+  assert.equal(await p.locator('#fold-prog-bests').count(), 0);
+  assert.equal(await p.locator('#fold-prog-hist').count(), 0);
+  await p.locator('[data-act="fold-card"][data-fold="prog-bests"]').click(); await p.waitForTimeout(200);
+  await p.locator('[data-act="fold-card"][data-fold="prog-hist"]').click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('#fold-prog-bests').count(), 1);
+  assert.equal(await p.locator('#fold-prog-hist').count(), 1);
+
+  // Statistik › Übersicht: Muskelgruppen & Konsistenz starten eingeklappt und öffnen sich sauber
+  await p.click('[data-act="stats-tab"][data-v="overview"]'); await p.waitForTimeout(250);
+  assert.equal(await p.locator('#fold-week-muscles').count(), 0);
+  assert.equal(await p.locator('#fold-stats-telem').count(), 0);
+  await p.locator('[data-act="fold-card"][data-fold="week-muscles"]').click(); await p.waitForTimeout(200);
+  await p.locator('[data-act="fold-card"][data-fold="stats-telem"]').click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('#fold-week-muscles').count(), 1);
+  assert.equal(await p.locator('#fold-stats-telem').count(), 1);
 
   // Schmale Breite 320px ohne Überlauf
   await p.setViewportSize({ width: 320, height: 700 });
+  await p.click('[data-act="stats-tab"][data-v="progress"]'); await p.waitForTimeout(200);
   await p.click('[data-act="prog-view"][data-v="week"]'); await p.waitForTimeout(200);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
 });

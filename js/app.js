@@ -63,8 +63,10 @@ const S = {
     prog: {
       view: 'week',
       exerciseId: null, filter: 'AUTO', metric: 'e1rm', range: '1M', listLimit: 40,
-      weekMonday: null, compareMode: 'prev', compareMonday: null, exFilter: 'all', exOpen: new Set()
+      weekMonday: null, compareMode: 'prev', compareMonday: null, exFilter: 'all', exOpen: new Set(),
+      grpClosed: new Set()
     },
+    folds: new Set(),
     historyLimit: 40,
     historyOpen: new Set(),
     planOpen: new Set(),
@@ -4326,6 +4328,9 @@ function overviewMarkup() {
       </button>`;
   });
 
+  const wkMusclesOpen = isFoldOpen('week-muscles');
+  const activeCats = vol.rows.filter((r) => r.count > 0).length;
+
   return html`
     <section class="card" aria-labelledby="week-title">
       <div class="card-head">
@@ -4336,12 +4341,24 @@ function overviewMarkup() {
         <button type="button" class="pill-btn" data-act="volume-targets">${icon('target')}Ziele</button>
       </div>
       <div class="card-body">
-        <div class="week-hero">
+        <div class="${cls('week-hero', !wkMusclesOpen && 'is-compact')}">
           <div class="week-ring">${raw(ringSvg(vol.totalTarget > 0 ? vol.total / vol.totalTarget : 0, 80, 9))}<span class="week-ring-text num">${vol.totalTarget > 0 ? Math.min(999, Math.round((vol.total / vol.totalTarget) * 100)) : 0}<small>%</small></span></div>
           <p class="week-total"><b class="num">${vol.total}</b><span>von ${vol.totalTarget} Arbeitssätzen</span></p>
         </div>
-        <div class="meters">${meters}</div>
-        ${vol.other > 0 ? html`<p class="hint" style="margin-top:12px">Dazu ${plural(vol.other, 'Satz', 'Sätze')} in „Sonstiges“ (ohne Wochenziel).</p>` : ''}
+        <button type="button" class="fold-subrow" data-act="fold-card" data-fold="week-muscles" aria-expanded="${wkMusclesOpen ? 'true' : 'false'}" aria-controls="fold-week-muscles">
+          <span class="fold-subrow-main">
+            <span class="fold-subrow-title">Muskelgruppen</span>
+            <span class="fold-subrow-sub">${wkMusclesOpen
+              ? `${vol.rows.length} Bereiche · Antippen für Ziel`
+              : `${activeCats} von ${vol.rows.length} trainiert${vol.other > 0 ? ` · +${vol.other} Sonstiges` : ''}`}</span>
+          </span>
+          ${icon('chevron-down', 'fold-chevron')}
+        </button>
+        ${wkMusclesOpen ? html`
+          <div class="fold-subbody" id="fold-week-muscles">
+            <div class="meters">${meters}</div>
+            ${vol.other > 0 ? html`<p class="hint" style="margin-top:12px">Dazu ${plural(vol.other, 'Satz', 'Sätze')} in „Sonstiges“ (ohne Wochenziel).</p>` : ''}
+          </div>` : ''}
       </div>
     </section>
 
@@ -4379,72 +4396,79 @@ function consistencySymmetryMarkup() {
   const today = todayIso();
   const cons = calcConsistencyTelemetry(S.sessions, S.machines, today, 12);
   const sym = calcMuscleSymmetry(S.sessions, S.exercises, today, 28);
+  const open = isFoldOpen('stats-telem');
   const tonDelta = cons.tonnageDeltaPct !== null
     ? `${cons.tonnageDeltaPct > 0 ? '+' : ''}${cons.tonnageDeltaPct} % vs. Vorperiode`
     : 'Letzte 28 Tage';
 
   return html`
     <section class="card" aria-labelledby="telem-title">
-      <div class="card-head">
-        <div>
-          <h2 class="card-title" id="telem-title">Konsistenz & Symmetrie</h2>
-          <p class="card-sub">12-Wochen-Verlauf & Muskelbalance</p>
-        </div>
+      <div class="card-head fold-head">
+        <button type="button" class="fold-btn" data-act="fold-card" data-fold="stats-telem" aria-expanded="${open ? 'true' : 'false'}" aria-controls="fold-stats-telem">
+          <span class="fold-btn-text">
+            <h2 class="card-title" id="telem-title">Konsistenz & Symmetrie</h2>
+            <p class="card-sub">${open
+              ? '12-Wochen-Verlauf & Muskelbalance'
+              : `Streak: ${cons.currentStreakWeeks} Wo. · ${cons.workouts28} Einh. (28T) · ${sym.pushPullStatus}`}</p>
+          </span>
+          ${icon('chevron-down', 'fold-chevron')}
+        </button>
         <button type="button" class="pill-btn pill-btn--accent" data-act="goto-heatmap">${icon('flame')}Heatmap</button>
       </div>
-      <div class="card-body telem-card">
-        <div class="telem-kpis num">
-          <div class="telem-kpi">
-            <p class="telem-kpi-lbl">Streak</p>
-            <p class="telem-kpi-val"><span data-anim-num="${cons.currentStreakWeeks}">${cons.currentStreakWeeks}</span> Wo.</p>
-            <p class="telem-kpi-sub">Best: ${cons.bestStreakWeeks} Wo.</p>
+      ${open ? html`
+        <div class="card-body telem-card" id="fold-stats-telem">
+          <div class="telem-kpis num">
+            <div class="telem-kpi">
+              <p class="telem-kpi-lbl">Streak</p>
+              <p class="telem-kpi-val"><span data-anim-num="${cons.currentStreakWeeks}">${cons.currentStreakWeeks}</span> Wo.</p>
+              <p class="telem-kpi-sub">Best: ${cons.bestStreakWeeks} Wo.</p>
+            </div>
+            <div class="telem-kpi">
+              <p class="telem-kpi-lbl">Einheiten 28T</p>
+              <p class="telem-kpi-val" data-anim-num="${cons.workouts28}">${cons.workouts28}</p>
+              <p class="telem-kpi-sub">Vorher: ${cons.prevWorkouts28}</p>
+            </div>
+            <div class="telem-kpi">
+              <p class="telem-kpi-lbl">Tonnage 28T</p>
+              <p class="telem-kpi-val">${cons.tonnage28Kg ? `${fmtNum(Math.round(cons.tonnage28Kg / 1000 * 10) / 10, 1)} t` : '–'}</p>
+              <p class="telem-kpi-sub">${tonDelta}</p>
+            </div>
           </div>
-          <div class="telem-kpi">
-            <p class="telem-kpi-lbl">Einheiten 28T</p>
-            <p class="telem-kpi-val" data-anim-num="${cons.workouts28}">${cons.workouts28}</p>
-            <p class="telem-kpi-sub">Vorher: ${cons.prevWorkouts28}</p>
-          </div>
-          <div class="telem-kpi">
-            <p class="telem-kpi-lbl">Tonnage 28T</p>
-            <p class="telem-kpi-val">${cons.tonnage28Kg ? `${fmtNum(Math.round(cons.tonnage28Kg / 1000 * 10) / 10, 1)} t` : '–'}</p>
-            <p class="telem-kpi-sub">${tonDelta}</p>
-          </div>
-        </div>
 
-        <div class="streak-matrix" aria-label="Trainingshäufigkeit der letzten 12 Wochen">
-          ${cons.weekGrid.map((w) => {
-            const pct = w.workouts > 0 ? Math.max(18, Math.round((w.workouts / cons.maxWeekWorkouts) * 100)) : 0;
-            return html`
-              <div class="streak-col" title="${w.monday}: ${w.workouts} Einheiten">
-                <div class="streak-bar-wrap"><i class="${cls('streak-bar', !w.workouts && 'is-empty')}" style="height:${pct}%"></i></div>
-                <span class="streak-wk num">${w.label}</span>
-              </div>`;
-          })}
-        </div>
+          <div class="streak-matrix" aria-label="Trainingshäufigkeit der letzten 12 Wochen">
+            ${cons.weekGrid.map((w) => {
+              const pct = w.workouts > 0 ? Math.max(18, Math.round((w.workouts / cons.maxWeekWorkouts) * 100)) : 0;
+              return html`
+                <div class="streak-col" title="${w.monday}: ${w.workouts} Einheiten">
+                  <div class="streak-bar-wrap"><i class="${cls('streak-bar', !w.workouts && 'is-empty')}" style="height:${pct}%"></i></div>
+                  <span class="streak-wk num">${w.label}</span>
+                </div>`;
+            })}
+          </div>
 
-        <div class="sym-rows">
-          <div class="sym-row">
-            <div class="sym-labels">
-              <span>Push ${sym.push} · Pull ${sym.pull}</span>
-              <em>${sym.pushPullStatus}</em>
+          <div class="sym-rows">
+            <div class="sym-row">
+              <div class="sym-labels">
+                <span>Push ${sym.push} · Pull ${sym.pull}</span>
+                <em>${sym.pushPullStatus}</em>
+              </div>
+              <div class="sym-track" aria-hidden="true">
+                <i class="sym-fill-a" style="width:${sym.pushShare}%"></i>
+                <i class="sym-fill-b" style="width:${sym.pullShare}%"></i>
+              </div>
             </div>
-            <div class="sym-track" aria-hidden="true">
-              <i class="sym-fill-a" style="width:${sym.pushShare}%"></i>
-              <i class="sym-fill-b" style="width:${sym.pullShare}%"></i>
+            <div class="sym-row">
+              <div class="sym-labels">
+                <span>Oberkörper ${sym.upper} · Unterkörper ${sym.lower}</span>
+                <em>${sym.upperLowerStatus}</em>
+              </div>
+              <div class="sym-track" aria-hidden="true">
+                <i class="sym-fill-a" style="width:${sym.upperShare}%"></i>
+                <i class="sym-fill-b" style="width:${sym.lowerShare}%"></i>
+              </div>
             </div>
           </div>
-          <div class="sym-row">
-            <div class="sym-labels">
-              <span>Oberkörper ${sym.upper} · Unterkörper ${sym.lower}</span>
-              <em>${sym.upperLowerStatus}</em>
-            </div>
-            <div class="sym-track" aria-hidden="true">
-              <i class="sym-fill-a" style="width:${sym.upperShare}%"></i>
-              <i class="sym-fill-b" style="width:${sym.lowerShare}%"></i>
-            </div>
-          </div>
-        </div>
-      </div>
+        </div>` : ''}
     </section>`;
 }
 
@@ -4766,17 +4790,28 @@ function progressMarkup(st) {
           <div class="tile"><p class="tile-label">Veränderung</p><p class="${cls('tile-value', dl && dl.klass)}">${dl ? dl.abs : '–'}</p><p class="tile-note num">${dl ? dl.pct : ''}</p></div>
         </div>`;
     }
+    const bestsOpen = isFoldOpen('prog-bests');
+    const bestWeight = Math.max(...all.map((p) => p.maxWeight));
     bests = html`
       <section class="card" aria-labelledby="best-title">
-        <div class="card-head"><div><h2 class="card-title" id="best-title">Bestwerte</h2><p class="card-sub">Gesamter Zeitraum · ${s.name}</p></div></div>
-        <div class="card-body">
-          <div class="tiles tiles--4">
-            <div class="tile"><p class="tile-label">Bestes 1RM (geschätzt)</p><p class="tile-value">${fmtMetric('e1rm', Math.max(...all.map((p) => p.e1rm)), unit)}</p></div>
-            <div class="tile"><p class="tile-label">Maximale Last</p><p class="tile-value">${fmtMetric('maxWeight', Math.max(...all.map((p) => p.maxWeight)), unit)}</p></div>
-            <div class="tile"><p class="tile-label">Größtes Volumen</p><p class="tile-value">${fmtMetric('volume', Math.max(...all.map((p) => p.volume)), unit)}</p></div>
-            <div class="tile"><p class="tile-label">Einheiten</p><p class="tile-value">${all.length}</p></div>
-          </div>
-        </div>
+        <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="prog-bests" aria-expanded="${bestsOpen ? 'true' : 'false'}" aria-controls="fold-prog-bests">
+          <span class="fold-btn-text">
+            <h2 class="card-title" id="best-title">Bestwerte</h2>
+            <p class="card-sub">${bestsOpen
+              ? `Gesamter Zeitraum · ${s.name}`
+              : `Max ${fmtMetric('maxWeight', bestWeight, unit)} · ${plural(all.length, 'Einheit', 'Einheiten')} · ${s.name}`}</p>
+          </span>
+          ${icon('chevron-down', 'fold-chevron')}
+        </button>
+        ${bestsOpen ? html`
+          <div class="card-body" id="fold-prog-bests">
+            <div class="tiles tiles--4">
+              <div class="tile"><p class="tile-label">Bestes 1RM (geschätzt)</p><p class="tile-value">${fmtMetric('e1rm', Math.max(...all.map((p) => p.e1rm)), unit)}</p></div>
+              <div class="tile"><p class="tile-label">Maximale Last</p><p class="tile-value">${fmtMetric('maxWeight', bestWeight, unit)}</p></div>
+              <div class="tile"><p class="tile-label">Größtes Volumen</p><p class="tile-value">${fmtMetric('volume', Math.max(...all.map((p) => p.volume)), unit)}</p></div>
+              <div class="tile"><p class="tile-label">Einheiten</p><p class="tile-value">${all.length}</p></div>
+            </div>
+          </div>` : ''}
       </section>`;
     const mach = Idx.mach(s.id);
     if (mach && mach.setupNote) note = html`<div class="notice">${icon('sliders')}<div class="notice-text"><b>Einstellung</b><span>${mach.setupNote}</span></div></div>`;
@@ -4841,28 +4876,39 @@ function progressMarkup(st) {
     ${note}
     ${bests}
 
-    <section class="card" aria-labelledby="hist-title">
-      <div class="card-head"><div>
-        <h2 class="card-title" id="hist-title">${single ? 'Verlauf an diesem Gerät' : 'Verlauf'}</h2>
-        <p class="card-sub">${plural(totalRows, 'Einheit', 'Einheiten')}${moreRows > 0 ? ` · die letzten ${rows.length} werden angezeigt` : ''}</p>
-      </div></div>
-      <div class="card-body" style="padding-top:4px">
-        <div class="hist-rows">
-          ${rows.map(({ s, p }) => html`
-            <div class="hist-row">
-              <div class="hist-row-top">
-                <span class="hist-row-date">${fmtDate(p.date, 'medium')}${!single ? html`<small class="muted" style="font-weight:500"> · ${s.name}</small>` : ''}</span>
-                <span class="hist-row-meta">1RM ${fmtMetric('e1rm', p.e1rm, s.unit)} · Vol. ${fmtMetric('volume', p.volume, s.unit)}</span>
+    ${(() => {
+      const histOpen = isFoldOpen('prog-hist');
+      const latestRow = rows[0];
+      return html`
+        <section class="card" aria-labelledby="hist-title">
+          <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="prog-hist" aria-expanded="${histOpen ? 'true' : 'false'}" aria-controls="fold-prog-hist">
+            <span class="fold-btn-text">
+              <h2 class="card-title" id="hist-title">${single ? 'Verlauf an diesem Gerät' : 'Verlauf'}</h2>
+              <p class="card-sub">${histOpen
+                ? `${plural(totalRows, 'Einheit', 'Einheiten')}${moreRows > 0 ? ` · die letzten ${rows.length} werden angezeigt` : ''}`
+                : `${plural(totalRows, 'Einheit', 'Einheiten')}${latestRow ? ` · zuletzt ${fmtDate(latestRow.p.date, 'short')}` : ''}`}</p>
+            </span>
+            ${icon('chevron-down', 'fold-chevron')}
+          </button>
+          ${histOpen ? html`
+            <div class="card-body" id="fold-prog-hist" style="padding-top:4px">
+              <div class="hist-rows">
+                ${rows.map(({ s, p }) => html`
+                  <div class="hist-row">
+                    <div class="hist-row-top">
+                      <span class="hist-row-date">${fmtDate(p.date, 'medium')}${!single ? html`<small class="muted" style="font-weight:500"> · ${s.name}</small>` : ''}</span>
+                      <span class="hist-row-meta">1RM ${fmtMetric('e1rm', p.e1rm, s.unit)} · Vol. ${fmtMetric('volume', p.volume, s.unit)}</span>
+                    </div>
+                    <div class="pills">${p.sets.map((x) => setPill(x, s.unit))}</div>
+                  </div>`)}
               </div>
-              <div class="pills">${p.sets.map((x) => setPill(x, s.unit))}</div>
-            </div>`)}
-        </div>
-        ${moreRows > 0 ? html`
-          <button type="button" class="btn btn--soft btn--block hist-rows-more" data-act="prog-more">
-            Ältere Einheiten laden (${fmtNum(moreRows, 0)} weitere)
-          </button>` : ''}
-      </div>
-    </section>`;
+              ${moreRows > 0 ? html`
+                <button type="button" class="btn btn--soft btn--block hist-rows-more" data-act="prog-more">
+                  Ältere Einheiten laden (${fmtNum(moreRows, 0)} weitere)
+                </button>` : ''}
+            </div>` : ''}
+        </section>`;
+    })()}`;
 }
 
 /** Ein Satz als kompakte Marke: „WS 82,5 kg × 8 +1“ */
@@ -5024,31 +5070,42 @@ function weekReviewMarkup() {
         </div>` : ''}
     </section>`;
 
+  const planOpen = isFoldOpen('wr-plan');
+  const planSummary = review.plan.plannedCount > 0
+    ? `${review.plan.doneCount} von ${review.plan.plannedCount} Einheiten`
+    : plural(review.totals.workouts, 'Einheit', 'Einheiten');
+  const planBadge = review.plan.catchupItems.length
+    ? html`<span class="badge badge--accent">${icon('refresh')}${review.plan.catchupItems.some((c) => /nachgeholt/.test(c.note)) ? 'Nachgeholt' : 'Verschoben'}</span>`
+    : '';
   const planCard = review.plan.items.length ? html`
     <section class="card wr-plan-card" aria-labelledby="wr-plan-title">
-      <div class="card-head">
-        <div>
+      <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="wr-plan" aria-expanded="${planOpen ? 'true' : 'false'}" aria-controls="fold-wr-plan">
+        <span class="fold-btn-text">
           <h2 class="card-title" id="wr-plan-title">Wochenplan</h2>
-          <p class="card-sub">${review.plan.plannedCount > 0 ? `${review.plan.doneCount} von ${review.plan.plannedCount} Einheiten` : plural(review.totals.workouts, 'Einheit', 'Einheiten')}</p>
-        </div>
-        ${review.plan.catchupItems.length ? html`<span class="badge badge--accent">${icon('refresh')}${review.plan.catchupItems.some((c) => /nachgeholt/.test(c.note)) ? 'Nachgeholt' : 'Verschoben'}</span>` : ''}
-      </div>
-      <div class="card-body">
-        <div class="wr-plan-list">
-          ${review.plan.items.map((p) => html`
-            <div class="${cls('wr-plan-item', `is-${p.status}`)}">
-              <span class="wr-plan-ico" aria-hidden="true">${wrPlanIcon(p.status)}</span>
-              <span class="wr-plan-text">
-                <b>${p.name}</b>
-                <span class="wr-plan-note">${p.note}</span>
-              </span>
-            </div>`)}
-        </div>
-        ${review.plan.catchupItems.length ? html`
-          <p class="wr-plan-hint">
-            ${review.plan.catchupItems.map((c) => `„${c.name}“ (${c.note})`).join(' · ')} – zählt normal im Vergleich.
-          </p>` : ''}
-      </div>
+          <p class="card-sub">${planSummary}${!planOpen && review.plan.catchupItems.length ? ` · ${review.plan.catchupItems.length} angepasst` : ''}</p>
+        </span>
+        <span class="fold-toggle-end">
+          ${planBadge}
+          ${icon('chevron-down', 'fold-chevron')}
+        </span>
+      </button>
+      ${planOpen ? html`
+        <div class="card-body" id="fold-wr-plan">
+          <div class="wr-plan-list">
+            ${review.plan.items.map((p) => html`
+              <div class="${cls('wr-plan-item', `is-${p.status}`)}">
+                <span class="wr-plan-ico" aria-hidden="true">${wrPlanIcon(p.status)}</span>
+                <span class="wr-plan-text">
+                  <b>${p.name}</b>
+                  <span class="wr-plan-note">${p.note}</span>
+                </span>
+              </div>`)}
+          </div>
+          ${review.plan.catchupItems.length ? html`
+            <p class="wr-plan-hint">
+              ${review.plan.catchupItems.map((c) => `„${c.name}“ (${c.note})`).join(' · ')} – zählt normal im Vergleich.
+            </p>` : ''}
+        </div>` : ''}
     </section>` : '';
 
   const t = review.totals;
@@ -5132,45 +5189,53 @@ function weekReviewMarkup() {
       </div>
     </section>`;
 
+  const musclesOpen = isFoldOpen('wr-muscles');
+  const topMuscle = review.muscleRows.length
+    ? review.muscleRows.reduce((best, r) => (r.curSets > best.curSets ? r : best), review.muscleRows[0])
+    : null;
   const musclesCard = review.muscleRows.length ? html`
     <section class="card wr-muscles-card" aria-labelledby="wr-muscles-title">
-      <div class="card-head">
-        <div>
+      <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="wr-muscles" aria-expanded="${musclesOpen ? 'true' : 'false'}" aria-controls="fold-wr-muscles">
+        <span class="fold-btn-text">
           <h2 class="card-title" id="wr-muscles-title">Volumen nach Muskelgruppe</h2>
-          <p class="card-sub">Arbeitssätze · vs. ${review.compareLabel}</p>
-        </div>
-      </div>
-      <div class="card-body">
-        <div class="wr-mrows">
-          ${review.muscleRows.map((r) => {
-            const curPct = clamp((r.curSets / review.maxMuscleSets) * 100, 0, 100);
-            const basePct = clamp((r.baseSets / review.maxMuscleSets) * 100, 0, 100);
-            const deltaText = r.delta === 0 ? '±0' : fmtSigned(r.delta, 1);
-            return html`
-              <div class="wr-mrow">
-                <div class="wr-mhead">
-                  <span class="wr-mname-wrap">
-                    <span class="wr-mname">${r.name}</span>
-                    ${r.pending ? html`<span class="wr-mpend">Einheit offen</span>` : ''}
-                  </span>
-                  <span class="wr-mvals num">
-                    <b>${fmtNum(r.curSets, 1)}</b>
-                    <span class="wr-mbase">vs. ${fmtNum(r.baseSets, 1)}</span>
-                    <em class="${cls('wr-mdelta', r.delta > 0 && 'is-up', r.delta < 0 && !r.pending && 'is-down')}">${deltaText}</em>
-                  </span>
-                </div>
-                <div class="wr-mtrack" aria-hidden="true">
-                  ${curPct > 0 ? html`<i class="wr-mfill" style="width:${curPct.toFixed(1)}%"></i>` : ''}
-                  ${r.baseSets > 0 ? html`<i class="wr-mtick" style="left:${basePct.toFixed(1)}%"></i>` : ''}
-                </div>
-              </div>`;
-          })}
-        </div>
-        <div class="wr-mlegend">
-          <span><i class="wr-mleg-bar"></i>KW ${review.targetWeek}</span>
-          <span><i class="wr-mleg-tick"></i>${review.compareLabel}</span>
-        </div>
-      </div>
+          <p class="card-sub">${musclesOpen
+            ? `Arbeitssätze · vs. ${review.compareLabel}`
+            : `${plural(review.muscleRows.length, 'Muskelgruppe', 'Muskelgruppen')}${topMuscle && topMuscle.curSets > 0 ? ` · Top: ${topMuscle.name} (${fmtNum(topMuscle.curSets, 1)} S.)` : ''}`}</p>
+        </span>
+        ${icon('chevron-down', 'fold-chevron')}
+      </button>
+      ${musclesOpen ? html`
+        <div class="card-body" id="fold-wr-muscles">
+          <div class="wr-mrows">
+            ${review.muscleRows.map((r) => {
+              const curPct = clamp((r.curSets / review.maxMuscleSets) * 100, 0, 100);
+              const basePct = clamp((r.baseSets / review.maxMuscleSets) * 100, 0, 100);
+              const deltaText = r.delta === 0 ? '±0' : fmtSigned(r.delta, 1);
+              return html`
+                <div class="wr-mrow">
+                  <div class="wr-mhead">
+                    <span class="wr-mname-wrap">
+                      <span class="wr-mname">${r.name}</span>
+                      ${r.pending ? html`<span class="wr-mpend">Einheit offen</span>` : ''}
+                    </span>
+                    <span class="wr-mvals num">
+                      <b>${fmtNum(r.curSets, 1)}</b>
+                      <span class="wr-mbase">vs. ${fmtNum(r.baseSets, 1)}</span>
+                      <em class="${cls('wr-mdelta', r.delta > 0 && 'is-up', r.delta < 0 && !r.pending && 'is-down')}">${deltaText}</em>
+                    </span>
+                  </div>
+                  <div class="wr-mtrack" aria-hidden="true">
+                    ${curPct > 0 ? html`<i class="wr-mfill" style="width:${curPct.toFixed(1)}%"></i>` : ''}
+                    ${r.baseSets > 0 ? html`<i class="wr-mtick" style="left:${basePct.toFixed(1)}%"></i>` : ''}
+                  </div>
+                </div>`;
+            })}
+          </div>
+          <div class="wr-mlegend">
+            <span><i class="wr-mleg-bar"></i>KW ${review.targetWeek}</span>
+            <span><i class="wr-mleg-tick"></i>${review.compareLabel}</span>
+          </div>
+        </div>` : ''}
     </section>` : '';
 
   const exFilter = ui.exFilter || 'all';
@@ -5189,83 +5254,95 @@ function weekReviewMarkup() {
     { v: 'same', label: `= Stabil (${t.sameCount})` }
   ];
 
+  const exOpen = isFoldOpen('wr-exercises');
   const exCard = html`
     <section class="card wr-ex-card" aria-labelledby="wr-ex-title">
-      <div class="card-head">
-        <div>
+      <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="wr-exercises" aria-expanded="${exOpen ? 'true' : 'false'}" aria-controls="fold-wr-exercises">
+        <span class="fold-btn-text">
           <h2 class="card-title" id="wr-ex-title">Übungen im Vergleich</h2>
-          <p class="card-sub">${plural(totalExercises, 'Übung', 'Übungen')} in KW ${review.targetWeek}</p>
-        </div>
-      </div>
-      <div class="card-body wr-ex-card-body">
-        <div class="chips wr-filters" role="group" aria-label="Übungen filtern">
-          ${filterChips.map((f) => html`
-            <button type="button" class="${cls('chip', exFilter === f.v && 'is-active')}" data-act="wr-filter" data-v="${f.v}"
-                    aria-pressed="${exFilter === f.v ? 'true' : 'false'}">${f.label}</button>`)}
-        </div>
+          <p class="card-sub">${exOpen
+            ? `${plural(totalExercises, 'Übung', 'Übungen')} in KW ${review.targetWeek}`
+            : `${plural(totalExercises, 'Übung', 'Übungen')} · ${t.upCount}↑ ${t.sameCount}= ${t.downCount}↓`}</p>
+        </span>
+        ${icon('chevron-down', 'fold-chevron')}
+      </button>
+      ${exOpen ? html`
+        <div class="card-body wr-ex-card-body" id="fold-wr-exercises">
+          <div class="chips wr-filters" role="group" aria-label="Übungen filtern">
+            ${filterChips.map((f) => html`
+              <button type="button" class="${cls('chip', exFilter === f.v && 'is-active')}" data-act="wr-filter" data-v="${f.v}"
+                      aria-pressed="${exFilter === f.v ? 'true' : 'false'}">${f.label}</button>`)}
+          </div>
 
-        ${filteredGroups.length ? filteredGroups.map((g) => html`
-          <div class="wr-grp" data-key="grp-${g.sessionId}">
-            <div class="wr-grp-head">
-              <span class="wr-grp-title">${g.splitName}</span>
-              <span class="wr-grp-date num">${g.wdLabel} · ${fmtDate(g.date, 'short')}${g.catchupLabel ? ` · ${g.catchupLabel}` : ''}</span>
-            </div>
-            <div class="wr-ex-list">
-              ${g.items.map((it) => {
-                const open = ui.exOpen.has(it.key);
-                const subText = it.base
-                  ? `${it.base.topLabel} → ${it.cur.topLabel}${it.baseSource.isFallback ? ` · vs. ${it.baseSource.sourceLabel}` : ''}`
-                  : `${it.cur.topLabel} · ${plural(it.cur.setCount, 'Satz', 'Sätze')}`;
-                return html`
-                  <div class="${cls('wr-ex', open && 'is-open')}" data-key="${it.key}">
-                    <button type="button" class="wr-ex-head" data-act="wr-toggle" data-wr-key="${it.key}" aria-expanded="${open ? 'true' : 'false'}">
-                      <span class="wr-ex-main">
-                        <span class="wr-ex-title-row">
-                          <span class="wr-ex-name">${it.exerciseName}</span>
-                          ${it.isWeightPR ? html`<span class="pr-badge">${icon('trophy')}Bestlast</span>` : ''}
-                        </span>
-                        <span class="wr-ex-sub num">${subText}</span>
-                      </span>
-                      <span class="wr-ex-end">
-                        <span class="${cls('wr-badge num', `is-${it.status}`)}">
-                          ${it.status === 'up' ? icon('arrow-up') : it.status === 'down' ? icon('arrow-down') : ''}${it.badge}
-                        </span>
-                        ${icon('chevron-down', 'wr-chevron')}
-                      </span>
-                    </button>
-                    <div class="wr-ex-body-wrap" ${open ? '' : raw('inert')}>
-                      <div class="wr-ex-body">
-                        <p class="wr-ex-mach">${it.machineName} · ${unitLabel(it.unit)}</p>
-                        <div class="wr-ex-block">
-                          <span class="wr-ex-lbl">KW ${review.targetWeek} (${fmtVolValue(it.cur.totalVolume, it.unit)})</span>
-                          <div class="pills">${it.cur.sets.map((s) => setPill(s, it.unit))}</div>
-                        </div>
-                        ${it.base ? html`
-                          <div class="wr-ex-block">
-                            <span class="wr-ex-lbl">Vergleich: ${it.baseSource.sourceLabel}${it.baseSource.sourceDate ? ` (${fmtDate(it.baseSource.sourceDate, 'short')})` : ''} · ${fmtVolValue(it.base.totalVolume, it.unit)}</span>
-                            ${it.base.sets.length
-                              ? html`<div class="pills">${it.base.sets.map((s) => setPill(s, it.unit))}</div>`
-                              : html`<p class="wr-ex-avg num">Schnitt über ${it.baseSource.sampleWeeks} aktive Wochen: Ø ${fmtNum(it.base.setCount, 1)} Sätze · Ø ${fmtNum(it.base.totalEffReps, 1)} Wdh. gesamt</p>`}
+          ${filteredGroups.length ? filteredGroups.map((g) => {
+            const grpClosed = ui.grpClosed.has(g.sessionId);
+            return html`
+              <div class="${cls('wr-grp', grpClosed && 'is-closed')}" data-key="grp-${g.sessionId}">
+                <button type="button" class="wr-grp-head" data-act="wr-grp-toggle" data-grp="${g.sessionId}" aria-expanded="${grpClosed ? 'false' : 'true'}">
+                  <span class="wr-grp-info">
+                    <span class="wr-grp-title">${g.splitName}</span>
+                    <span class="wr-grp-date num">${g.wdLabel} · ${fmtDate(g.date, 'short')}${g.catchupLabel ? ` · ${g.catchupLabel}` : ''}</span>
+                  </span>
+                  ${icon('chevron-down', 'wr-grp-chevron')}
+                </button>
+                ${grpClosed ? '' : html`
+                  <div class="wr-ex-list">
+                    ${g.items.map((it) => {
+                      const open = ui.exOpen.has(it.key);
+                      const subText = it.base
+                        ? `${it.base.topLabel} → ${it.cur.topLabel}${it.baseSource.isFallback ? ` · vs. ${it.baseSource.sourceLabel}` : ''}`
+                        : `${it.cur.topLabel} · ${plural(it.cur.setCount, 'Satz', 'Sätze')}`;
+                      return html`
+                        <div class="${cls('wr-ex', open && 'is-open')}" data-key="${it.key}">
+                          <button type="button" class="wr-ex-head" data-act="wr-toggle" data-wr-key="${it.key}" aria-expanded="${open ? 'true' : 'false'}">
+                            <span class="wr-ex-main">
+                              <span class="wr-ex-title-row">
+                                <span class="wr-ex-name">${it.exerciseName}</span>
+                                ${it.isWeightPR ? html`<span class="pr-badge">${icon('trophy')}Bestlast</span>` : ''}
+                              </span>
+                              <span class="wr-ex-sub num">${subText}</span>
+                            </span>
+                            <span class="wr-ex-end">
+                              <span class="${cls('wr-badge num', `is-${it.status}`)}">
+                                ${it.status === 'up' ? icon('arrow-up') : it.status === 'down' ? icon('arrow-down') : ''}${it.badge}
+                              </span>
+                              ${icon('chevron-down', 'wr-chevron')}
+                            </span>
+                          </button>
+                          <div class="wr-ex-body-wrap" ${open ? '' : raw('inert')}>
+                            <div class="wr-ex-body">
+                              <p class="wr-ex-mach">${it.machineName} · ${unitLabel(it.unit)}</p>
+                              <div class="wr-ex-block">
+                                <span class="wr-ex-lbl">KW ${review.targetWeek} (${fmtVolValue(it.cur.totalVolume, it.unit)})</span>
+                                <div class="pills">${it.cur.sets.map((s) => setPill(s, it.unit))}</div>
+                              </div>
+                              ${it.base ? html`
+                                <div class="wr-ex-block">
+                                  <span class="wr-ex-lbl">Vergleich: ${it.baseSource.sourceLabel}${it.baseSource.sourceDate ? ` (${fmtDate(it.baseSource.sourceDate, 'short')})` : ''} · ${fmtVolValue(it.base.totalVolume, it.unit)}</span>
+                                  ${it.base.sets.length
+                                    ? html`<div class="pills">${it.base.sets.map((s) => setPill(s, it.unit))}</div>`
+                                    : html`<p class="wr-ex-avg num">Schnitt über ${it.baseSource.sampleWeeks} aktive Wochen: Ø ${fmtNum(it.base.setCount, 1)} Sätze · Ø ${fmtNum(it.base.totalEffReps, 1)} Wdh. gesamt</p>`}
+                                </div>
+                                ${it.cmp ? html`
+                                  <p class="wr-ex-voldelta num">
+                                    Volumen-Unterschied:
+                                    <b class="${it.cmp.volDiff > 0 ? 'delta-up' : it.cmp.volDiff < 0 ? 'delta-down' : ''}">
+                                      ${fmtSigned(it.cmp.volDiff, 0, it.unit === 'pin' ? '' : ' kg')} (${fmtSigned(it.cmp.volPct, 1, ' %')})
+                                    </b>
+                                  </p>` : ''}` : ''}
+                              <button type="button" class="text-btn wr-ex-link" data-act="wr-open-ex" data-ex="${it.exerciseId}" data-mach="${it.machineId}">
+                                ${icon('chart')}Übungsverlauf öffnen
+                              </button>
+                            </div>
                           </div>
-                          ${it.cmp ? html`
-                            <p class="wr-ex-voldelta num">
-                              Volumen-Unterschied:
-                              <b class="${it.cmp.volDiff > 0 ? 'delta-up' : it.cmp.volDiff < 0 ? 'delta-down' : ''}">
-                                ${fmtSigned(it.cmp.volDiff, 0, it.unit === 'pin' ? '' : ' kg')} (${fmtSigned(it.cmp.volPct, 1, ' %')})
-                              </b>
-                            </p>` : ''}` : ''}
-                        <button type="button" class="text-btn wr-ex-link" data-act="wr-open-ex" data-ex="${it.exerciseId}" data-mach="${it.machineId}">
-                          ${icon('chart')}Übungsverlauf öffnen
-                        </button>
-                      </div>
-                    </div>
-                  </div>`;
-              })}
-            </div>
-          </div>`) : html`<p class="hint" style="padding:12px 0">Keine Übungen in diesem Filter.</p>`}
+                        </div>`;
+                    })}
+                  </div>`}
+              </div>`;
+          }) : html`<p class="hint" style="padding:12px 0">Keine Übungen in diesem Filter.</p>`}
 
-        <div class="wr-info">${infoNote('wr-logic', 'Jede Übung wird an demselben Gerät anhand von echtem Gewicht, Wiederholungen (inkl. Partials) und Volumen verglichen. Nachgeholte Einheiten werden automatisch ihrem geplanten Split zugeordnet.', 'So vergleicht der Wochenstand')}</div>
-      </div>
+          <div class="wr-info">${infoNote('wr-logic', 'Jede Übung wird an demselben Gerät anhand von echtem Gewicht, Wiederholungen (inkl. Partials) und Volumen verglichen. Nachgeholte Einheiten werden automatisch ihrem geplanten Split zugeordnet.', 'So vergleicht der Wochenstand')}</div>
+        </div>` : ''}
     </section>`;
 
   return html`${controlsCard}${heroCard}${planCard}${musclesCard}${exCard}`;
@@ -5286,12 +5363,14 @@ Actions['wr-shift'] = (el) => {
   if (next > curMon) return;
   S.ui.prog.weekMonday = next === curMon ? null : next;
   S.ui.prog.exOpen.clear();
+  S.ui.prog.grpClosed.clear();
   haptic();
   renderView('stats');
 };
 Actions['wr-today'] = () => {
   S.ui.prog.weekMonday = null;
   S.ui.prog.exOpen.clear();
+  S.ui.prog.grpClosed.clear();
   haptic();
   renderView('stats');
 };
@@ -5299,6 +5378,7 @@ Changes['wr-week'] = (el) => {
   const curMon = mondayOf(todayIso());
   S.ui.prog.weekMonday = el.value === curMon ? null : el.value;
   S.ui.prog.exOpen.clear();
+  S.ui.prog.grpClosed.clear();
   renderView('stats');
 };
 Actions['wr-mode'] = (el) => {
@@ -5959,16 +6039,31 @@ Actions['theme'] = (el) => {
 /** Auswahl unter Daten: jede Kachel ist eine kleine Vorschau in ihren eigenen Farben. */
 function themePickerMarkup() {
   const cur = document.documentElement.getAttribute('data-theme') || THEMES[0].id;
+  const active = THEMES.find((t) => t.id === cur) || THEMES[0];
+  const open = isFoldOpen('data-theme');
   return html`
-    <div class="card themes" role="radiogroup" aria-label="Farbschema">
-      ${THEMES.map((t) => html`
-        <button type="button" class="${cls('theme-opt', t.id === cur && 'is-active')}" role="radio" aria-checked="${t.id === cur ? 'true' : 'false'}"
-                data-act="theme" data-id="${t.id}" data-theme="${t.id}" data-key="theme-${t.id}">
-          <span class="theme-prev" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span class="theme-name">${t.name}${t.id === cur ? icon('check') : ''}</span>
-          <span class="theme-sub">${t.note}</span>
-        </button>`)}
-    </div>`;
+    <section class="card" aria-labelledby="data-theme-title">
+      <button type="button" class="card-head fold-toggle fold-theme-head" data-act="fold-card" data-fold="data-theme" aria-expanded="${open ? 'true' : 'false'}" aria-controls="fold-data-theme">
+        <span class="fold-btn-text">
+          <h3 class="card-title fold-theme-title" id="data-theme-title">
+            <span class="fold-theme-dot" aria-hidden="true"></span>
+            <span>${active.name}</span>
+          </h3>
+          <p class="card-sub">${active.note} · ${THEMES.length} Farbschemata</p>
+        </span>
+        ${icon('chevron-down', 'fold-chevron')}
+      </button>
+      ${open ? html`
+        <div class="themes themes--inside" id="fold-data-theme" role="radiogroup" aria-label="Farbschema">
+          ${THEMES.map((t) => html`
+            <button type="button" class="${cls('theme-opt', t.id === cur && 'is-active')}" role="radio" aria-checked="${t.id === cur ? 'true' : 'false'}"
+                    data-act="theme" data-id="${t.id}" data-theme="${t.id}" data-key="theme-${t.id}">
+              <span class="theme-prev" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="theme-name">${t.name}${t.id === cur ? icon('check') : ''}</span>
+              <span class="theme-sub">${t.note}</span>
+            </button>`)}
+        </div>` : ''}
+    </section>`;
 }
 
 const App = {
@@ -6539,11 +6634,13 @@ async function startImport(text) {
   S.ui.historyOpen.clear();
   S.ui.planOpen.clear();
   S.ui.libOpen.clear();
+  S.ui.folds.clear();
   S.ui.prog.exerciseId = null;
   S.ui.prog.weekMonday = null;
   S.ui.prog.compareMonday = null;
   S.ui.prog.exFilter = 'all';
   S.ui.prog.exOpen.clear();
+  S.ui.prog.grpClosed.clear();
   S.ui.nutri.open.clear();
   Sheets.closeAll();
   switchTab('workout');
@@ -6758,11 +6855,13 @@ Actions['factory-reset'] = async () => {
   S.ui.historyOpen.clear();
   S.ui.planOpen.clear();
   S.ui.libOpen.clear();
+  S.ui.folds.clear();
   S.ui.prog.exerciseId = null;
   S.ui.prog.weekMonday = null;
   S.ui.prog.compareMonday = null;
   S.ui.prog.exFilter = 'all';
   S.ui.prog.exOpen.clear();
+  S.ui.prog.grpClosed.clear();
   switchTab('workout');
   toast('IRONLOG wurde zurückgesetzt');
 };
@@ -10892,45 +10991,56 @@ function nutriChartMarkup(days) {
 function nutriDayListMarkup(days) {
   const tracked = days.filter((d) => d.tracked).reverse();
   if (!tracked.length) return '';
+  const open = isFoldOpen('nutri-days');
   const limit = S.ui.nutri.listLimit || 30;
   const shown = tracked.slice(0, limit);
+  const latest = tracked[0];
   return html`
     <section class="card nlog-card" aria-labelledby="nlog-title">
-      <div class="card-head"><div><h2 class="card-title" id="nlog-title">Tageswerte</h2><p class="card-sub">Antippen für Details</p></div></div>
-      <div class="nlog-list">
-        ${shown.map((d) => {
-          const open = S.ui.nutri.open.has(d.date);
-          const t = d.totals;
-          const g = d.goal || {};
-          const [, mm, dd] = d.date.split('-');
-          const entries = Nutri.entriesOn(d.date);
-          const doneDailies = Nutri.doneDailiesOn(d.date);
-          const dailyTag = doneDailies.length === 1 ? doneDailies[0].name : (doneDailies.length > 1 ? `${doneDailies.length} Daily` : '');
-          return html`
-            <div class="${cls('log nlog', open && 'is-open')}" data-key="${d.date}">
-              <button type="button" class="log-head" data-act="nutri-log-toggle" data-id="${d.date}" aria-expanded="${open ? 'true' : 'false'}">
-                <span class="log-date"><b class="num">${Number(dd)}</b><i>${MONTHS_SHORT[Number(mm) - 1]}</i></span>
-                <span class="log-main">
-                  <span class="log-title"><span>${relativeDay(d.date) || fmtDate(d.date, 'day')}</span>${dailyTag ? html`<span class="nlog-creatine" aria-label="${doneDailies.map((x) => x.name).join(', ')} erledigt">${icon('check')}${dailyTag}</span>` : ''}</span>
-                  <span class="log-sub num">${fmtN('kcal', t.kcal)}${g.kcal ? ` / ${fmtN('kcal', g.kcal)}` : ''} kcal · ${fmtN('protein', t.protein)}${g.protein ? ` / ${fmtN('protein', g.protein)}` : ''} g Eiweiß</span>
-                </span>
-                ${icon('chevron-down', 'log-chevron')}
-              </button>
-              <div class="log-body-wrap" ${open ? '' : raw('inert')}>
-                <div class="log-body">
-                  <div class="nlog-macros num">
-                    ${NUTRI_KEYS.map((k) => html`<span><em>${NUTRI_META[k].short}</em><b>${fmtN(k, t[k])}${g[k] ? html`<i> / ${fmtN(k, g[k])}</i>` : ''} ${NUTRI_META[k].unit}</b></span>`)}
+      <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="nutri-days" aria-expanded="${open ? 'true' : 'false'}" aria-controls="fold-nutri-days">
+        <span class="fold-btn-text">
+          <h2 class="card-title" id="nlog-title">Tageswerte</h2>
+          <p class="card-sub">${open
+            ? `${plural(tracked.length, 'Tag', 'Tage')} · Antippen für Details`
+            : `${plural(tracked.length, 'Tag', 'Tage')} · zuletzt ${fmtDate(latest.date, 'short')} (${fmtN('kcal', latest.totals.kcal)} kcal)`}</p>
+        </span>
+        ${icon('chevron-down', 'fold-chevron')}
+      </button>
+      ${open ? html`
+        <div class="nlog-list" id="fold-nutri-days">
+          ${shown.map((d) => {
+            const dOpen = S.ui.nutri.open.has(d.date);
+            const t = d.totals;
+            const g = d.goal || {};
+            const [, mm, dd] = d.date.split('-');
+            const entries = Nutri.entriesOn(d.date);
+            const doneDailies = Nutri.doneDailiesOn(d.date);
+            const dailyTag = doneDailies.length === 1 ? doneDailies[0].name : (doneDailies.length > 1 ? `${doneDailies.length} Daily` : '');
+            return html`
+              <div class="${cls('log nlog', dOpen && 'is-open')}" data-key="${d.date}">
+                <button type="button" class="log-head" data-act="nutri-log-toggle" data-id="${d.date}" aria-expanded="${dOpen ? 'true' : 'false'}">
+                  <span class="log-date"><b class="num">${Number(dd)}</b><i>${MONTHS_SHORT[Number(mm) - 1]}</i></span>
+                  <span class="log-main">
+                    <span class="log-title"><span>${relativeDay(d.date) || fmtDate(d.date, 'day')}</span>${dailyTag ? html`<span class="nlog-creatine" aria-label="${doneDailies.map((x) => x.name).join(', ')} erledigt">${icon('check')}${dailyTag}</span>` : ''}</span>
+                    <span class="log-sub num">${fmtN('kcal', t.kcal)}${g.kcal ? ` / ${fmtN('kcal', g.kcal)}` : ''} kcal · ${fmtN('protein', t.protein)}${g.protein ? ` / ${fmtN('protein', g.protein)}` : ''} g Eiweiß</span>
+                  </span>
+                  ${icon('chevron-down', 'log-chevron')}
+                </button>
+                <div class="log-body-wrap" ${dOpen ? '' : raw('inert')}>
+                  <div class="log-body">
+                    <div class="nlog-macros num">
+                      ${NUTRI_KEYS.map((k) => html`<span><em>${NUTRI_META[k].short}</em><b>${fmtN(k, t[k])}${g[k] ? html`<i> / ${fmtN(k, g[k])}</i>` : ''} ${NUTRI_META[k].unit}</b></span>`)}
+                    </div>
+                    <ul class="nlog-entries">
+                      ${entries.map((e) => html`<li><span class="num">${e.time}</span><span>${e.name}</span><span class="num">${e.quick ? '' : `${fmtG(e.grams)} · `}${fmtN('kcal', entryValues(e).kcal)} kcal</span></li>`)}
+                    </ul>
+                    <button type="button" class="btn btn--tonal" data-act="nutri-open-day" data-id="${d.date}">${icon('pencil')}Tag öffnen</button>
                   </div>
-                  <ul class="nlog-entries">
-                    ${entries.map((e) => html`<li><span class="num">${e.time}</span><span>${e.name}</span><span class="num">${e.quick ? '' : `${fmtG(e.grams)} · `}${fmtN('kcal', entryValues(e).kcal)} kcal</span></li>`)}
-                  </ul>
-                  <button type="button" class="btn btn--tonal" data-act="nutri-open-day" data-id="${d.date}">${icon('pencil')}Tag öffnen</button>
                 </div>
-              </div>
-            </div>`;
-        })}
-      </div>
-      ${tracked.length > shown.length ? html`<button type="button" class="btn btn--ghost btn--block" data-act="nutri-log-more">${plural(tracked.length - shown.length, 'weiterer Tag', 'weitere Tage')} anzeigen</button>` : ''}
+              </div>`;
+          })}
+        </div>
+        ${tracked.length > shown.length ? html`<button type="button" class="btn btn--ghost btn--block" data-act="nutri-log-more">${plural(tracked.length - shown.length, 'weiterer Tag', 'weitere Tage')} anzeigen</button>` : ''}` : ''}
     </section>`;
 }
 
@@ -11076,11 +11186,21 @@ function bodyMarkup() {
 
     <button type="button" class="btn btn--primary btn--lg btn--block" data-act="body-checkin">${icon('plus')}Neuer Check-in</button>
 
-    ${Object.keys(measureValues).length ? html`
-      <section class="card card-pad" aria-labelledby="bm-title">
-        <div class="nsec-head"><h2 class="card-title" id="bm-title">Aktuelle Maße</h2><span class="card-sub">cm · zum letzten Messwert</span></div>
-        ${bodyMeasureRows(measureValues, measureDeltas)}
-      </section>` : ''}
+    ${Object.keys(measureValues).length ? (() => {
+      const bmOpen = isFoldOpen('body-measures');
+      const bmCount = Object.keys(measureValues).length;
+      return html`
+        <section class="card" aria-labelledby="bm-title">
+          <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="body-measures" aria-expanded="${bmOpen ? 'true' : 'false'}" aria-controls="fold-body-measures">
+            <span class="fold-btn-text">
+              <h2 class="card-title" id="bm-title">Aktuelle Maße</h2>
+              <p class="card-sub">${bmOpen ? 'cm · zum letzten Messwert' : `${plural(bmCount, 'Messwert', 'Messwerte')} · cm · Antippen zum Öffnen`}</p>
+            </span>
+            ${icon('chevron-down', 'fold-chevron')}
+          </button>
+          ${bmOpen ? html`<div class="card-body fold-body-tight" id="fold-body-measures">${bodyMeasureRows(measureValues, measureDeltas)}</div>` : ''}
+        </section>`;
+    })() : ''}
 
     ${newest.length ? html`
       <section class="card nlog-card" aria-labelledby="bh-title">
@@ -11126,18 +11246,37 @@ function bodyMarkup() {
 
 function bodyVisualizationMarkup(today) {
   const viz = S.ui.body.viz || 'figure';
+  const open = isFoldOpen('body-viz');
+  const vizLabel = viz === 'heatmap' ? 'Heatmap' : 'Figur';
+  const model = bodyFigureModel(Nutri.weights, Nutri.profile);
+  const kgText = model.kg ? fmtKg(model.kg.value, 1) : '';
+  const sub = open
+    ? (viz === 'heatmap' ? 'Volumen nach Muskelgruppe' : 'Silhouette & Umfänge')
+    : `Figur & Heatmap${kgText ? ` · ${kgText}` : ''} · Antippen zum Öffnen`;
   return html`
-    <div class="body-viz-head">
-      <h2 class="section-title" style="padding:0">Körper-Analyse</h2>
-      <div class="body-viz-switch" role="group" aria-label="Darstellung wählen" style="--seg-n:2;--seg-i:${viz === 'heatmap' ? 1 : 0}">
-        <button type="button" class="${cls('body-viz-btn', viz === 'figure' && 'is-active')}" data-act="body-viz" data-v="figure">Figur</button>
-        <button type="button" class="${cls('body-viz-btn', viz === 'heatmap' && 'is-active')}" data-act="body-viz" data-v="heatmap">Muskel-Heatmap</button>
-      </div>
-    </div>
-    ${viz === 'heatmap' ? bodyHeatmapSection(today) : bodyFigureMarkup({ inStats: true })}`;
+    <section class="card" aria-labelledby="body-viz-title">
+      <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="body-viz" aria-expanded="${open ? 'true' : 'false'}" aria-controls="fold-body-viz">
+        <span class="fold-btn-text">
+          <h2 class="card-title" id="body-viz-title">Körper-Analyse</h2>
+          <p class="card-sub">${sub}</p>
+        </span>
+        <span class="fold-toggle-end">
+          <span class="badge">${vizLabel}</span>
+          ${icon('chevron-down', 'fold-chevron')}
+        </span>
+      </button>
+      ${open ? html`
+        <div class="card-body fold-viz-body" id="fold-body-viz">
+          <div class="body-viz-switch" role="group" aria-label="Darstellung wählen" style="--seg-n:2;--seg-i:${viz === 'heatmap' ? 1 : 0}">
+            <button type="button" class="${cls('body-viz-btn', viz === 'figure' && 'is-active')}" data-act="body-viz" data-v="figure">Figur</button>
+            <button type="button" class="${cls('body-viz-btn', viz === 'heatmap' && 'is-active')}" data-act="body-viz" data-v="heatmap">Muskel-Heatmap</button>
+          </div>
+          ${viz === 'heatmap' ? bodyHeatmapSection(today, { embedded: true }) : bodyFigureMarkup({ inStats: true, embedded: true })}
+        </div>` : ''}
+    </section>`;
 }
 
-function bodyHeatmapSection(today = todayIso()) {
+function bodyHeatmapSection(today = todayIso(), { embedded = false } = {}) {
   const data = computeMuscleHeatmap({
     sessions: S.sessions,
     exercises: S.exercises,
@@ -11146,12 +11285,25 @@ function bodyHeatmapSection(today = todayIso()) {
     today,
     range: S.ui.body.hmRange || 'week'
   });
-  return html`
-    <section class="card card-pad" aria-labelledby="hm-title">
+  const card = renderHeatmapCard(data, { range: S.ui.body.hmRange || 'week', selectedId: S.ui.body.hmMuscle || 'Brust' });
+  if (embedded) {
+    return html`
       <div class="nsec-head" style="margin-bottom:8px">
-        <h2 class="card-title" id="hm-title">Muskel-Heatmap</h2>
+        <h3 class="card-title" id="hm-title">Muskel-Heatmap</h3>
       </div>
-      ${renderHeatmapCard(data, { range: S.ui.body.hmRange || 'week', selectedId: S.ui.body.hmMuscle || 'Brust' })}
+      ${card}`;
+  }
+  const open = isFoldOpen('body-viz');
+  return html`
+    <section class="card" aria-labelledby="hm-title">
+      <button type="button" class="card-head fold-toggle" data-act="fold-card" data-fold="body-viz" aria-expanded="${open ? 'true' : 'false'}" aria-controls="fold-body-viz">
+        <span class="fold-btn-text">
+          <h2 class="card-title" id="hm-title">Muskel-Heatmap</h2>
+          <p class="card-sub">${open ? 'Trainierte Muskelgruppen im Überblick' : 'Volumen nach Muskelgruppe · Antippen zum Öffnen'}</p>
+        </span>
+        ${icon('chevron-down', 'fold-chevron')}
+      </button>
+      ${open ? html`<div class="card-body fold-viz-body" id="fold-body-viz">${card}</div>` : ''}
     </section>`;
 }
 
@@ -11588,7 +11740,7 @@ function energyTileMarkup(tdee, cssClass = 'btdee') {
 
 /** Kompakter Hinweis in der Ernährungs-Übersicht: Gewicht + Verbrauch, Details unter Statistik › Körper. */
 /** Figur in der Ernährungs-Übersicht: Silhouette nach den Maßen, Werte & Veränderung seit Start, Verbrauch. */
-function bodyFigureMarkup({ inStats = false } = {}) {
+function bodyFigureMarkup({ inStats = false, embedded = false } = {}) {
   const model = bodyFigureModel(Nutri.weights, Nutri.profile);
   const g = bodyFigureGeometry(model);
   const zones = bodyFigureZones(model);
@@ -11665,10 +11817,13 @@ function bodyFigureMarkup({ inStats = false } = {}) {
     const c = FIGURE_CLASSES[id];
     return html`<li class="${cls('bleg-row', !used.has(id) && 'is-unused')}"><i class="bleg-sw" style="${c.color ? `background:${c.color}` : ''}"></i>${c.label}</li>`;
   };
+  const wrapTag = embedded ? 'div' : 'section';
+  const wrapAttr = embedded ? '' : ' aria-labelledby="bfig-title"';
+  const hTag = embedded ? 'h3' : 'h2';
   return html`
-    <section class="${cls('card card-pad bfig', anyZone && 'has-zones')}" aria-labelledby="bfig-title">
+    <${raw(wrapTag)} class="${cls(embedded ? 'bfig bfig--embedded' : 'card card-pad bfig', anyZone && 'has-zones')}"${raw(wrapAttr)}>
       <div class="nsec-head">
-        <h2 class="card-title" id="bfig-title">${inStats ? 'Figur' : 'Körper'}</h2>
+        <${raw(hTag)} class="card-title" id="bfig-title">${inStats ? 'Figur' : 'Körper'}</${raw(hTag)}>
         <span class="bfig-head-actions">
           <button type="button" class="${cls('info-btn', S.ui.body.figInfo && 'is-open')}" data-act="body-fig-info" aria-expanded="${S.ui.body.figInfo ? 'true' : 'false'}" aria-label="Hinweise zur Figur">${icon('info')}</button>
           ${inStats
@@ -11702,7 +11857,7 @@ function bodyFigureMarkup({ inStats = false } = {}) {
       ${inStats ? '' : html`<p class="row-sub num nw-tdee">${tdee.ok
         ? html`Verbrauch gesamt ≈ ${fmtNum(tdee.tdee, 0)} kcal<br>Training ${tdee.train !== null ? fmtNum(tdee.train, 0) : '–'} kcal / Ruhe ${fmtNum(tdee.rest, 0)} kcal<br>${energyBasisText(tdee)}`
         : (tdee.reason || '')}</p>`}
-    </section>`;
+    </${raw(wrapTag)}>`;
 }
 Actions['body-fig-info'] = () => { S.ui.body.figInfo = !S.ui.body.figInfo; renderView(S.ui.tab === 'stats' ? 'stats' : 'nutrition'); };
 Actions['body-info'] = () => { S.ui.body.info = !S.ui.body.info; renderView('stats'); };
@@ -12439,9 +12594,32 @@ Actions['hm-range'] = (el) => {
   renderView('stats');
 };
 
+function isFoldOpen(id) {
+  return S.ui.folds.has(id);
+}
+
+Actions['fold-card'] = (el) => {
+  const id = el.dataset.fold;
+  if (!id) return;
+  if (S.ui.folds.has(id)) S.ui.folds.delete(id);
+  else S.ui.folds.add(id);
+  haptic();
+  renderView(S.ui.tab || 'stats');
+};
+
+Actions['wr-grp-toggle'] = (el) => {
+  const id = el.dataset.grp;
+  if (!id) return;
+  if (S.ui.prog.grpClosed.has(id)) S.ui.prog.grpClosed.delete(id);
+  else S.ui.prog.grpClosed.add(id);
+  haptic();
+  renderView('stats');
+};
+
 Actions['goto-heatmap'] = () => {
   S.ui.statsTab = 'body';
   S.ui.body.viz = 'heatmap';
+  S.ui.folds.add('body-viz');
   haptic();
   renderView('stats');
   window.scrollTo(0, 0);

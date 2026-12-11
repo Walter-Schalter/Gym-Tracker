@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.5.0';
-export const APP_BUILD = '4.5.0-pulse';
+export const APP_VERSION = '4.5.1';
+export const APP_BUILD = '4.5.1-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,14 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.5.1',
+    date: '2026-12-11',
+    items: [
+      'Aufgeräumte Übersicht in allen Tabs: Detailkarten wie Wochenplan, Muskelgruppen-Volumen, Konsistenz & Symmetrie, Bestwerte, Geräte-Verlauf, Aktuelle Maße, Körper-Analyse (Figur & Heatmap), Tageswerte (Ernährung) sowie das Farbschema (Daten) starten jetzt eingeklappt mit kompakter Zusammenfassung und öffnen sich auf Antippen.',
+      'Im Wochenstand lassen sich zusätzlich einzelne Trainingstage unter „Übungen im Vergleich“ auf- und zuklappen.'
+    ]
+  },
   {
     v: '4.5.0',
     date: '2026-12-11',
