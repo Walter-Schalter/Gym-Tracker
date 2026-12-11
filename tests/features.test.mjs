@@ -19,7 +19,14 @@ import {
   e1rmBeats,
   calcE1RM,
   calcMuscleSymmetry,
-  calcConsistencyTelemetry
+  calcConsistencyTelemetry,
+  DEFAULT_BW_PCT,
+  DEFAULT_BW_CLOTHING_KG,
+  BW_BELT_KG,
+  readBwFields,
+  resolveBwConfig,
+  calcBodyweightBase,
+  calcBodyweightTotal
 } from '../js/workout-math.js';
 import { computeMuscleHeatmap, renderHeatmapSvg, inferSubRegion } from '../js/heatmap.js';
 import { buildRecapData, recapAccent } from '../js/recap.js';
@@ -49,8 +56,8 @@ describe('PWA Offline & Architektur-Integrität', () => {
 
     assert.ok(sw.includes(`const BUILD = '${APP_BUILD}'`));
     assert.ok(html.includes(`<meta name="ironlog-build" content="${APP_BUILD}">`));
-    assert.equal(APP_VERSION, '4.5.1');
-    assert.equal(APP_BUILD, '4.5.1-pulse');
+    assert.equal(APP_VERSION, '4.6.0');
+    assert.equal(APP_BUILD, '4.6.0-pulse');
   });
 
   test('Leitplanke: Kein Satzpausen- / Rest-Timer eingebaut', () => {
@@ -570,4 +577,81 @@ describe('Wochenstand (week-review ohne e1RM)', () => {
     assert.equal(rev.muscleRows.length, 0);
   });
 });
+
+describe('Körpergewicht-Übungen (Basis, Prozent, Kleidung & Gürtel)', () => {
+  test('DEFAULT-Konstanten und calcBodyweightBase rechnen Basis inklusive Kleidung, optionalem Gürtel und variablem Anteil', () => {
+    assert.equal(DEFAULT_BW_PCT, 100);
+    assert.equal(DEFAULT_BW_CLOTHING_KG, 1.5);
+    assert.equal(BW_BELT_KG, 1);
+
+    // 80 kg, 100 %, Standard-Kleidung (1,5 kg), ohne Gürtel -> 81,5 kg
+    const baseStd = calcBodyweightBase(80, { enabled: true, pct: 100, clothingKg: 1.5, belt: false });
+    assert.equal(baseStd.hasBodyKg, true);
+    assert.equal(baseStd.gearKg, 1.5);
+    assert.equal(baseStd.rawTotalKg, 81.5);
+    assert.equal(baseStd.baseKg, 81.5);
+
+    // 80 kg, 100 %, mit Gürtel (+1 kg) -> 82,5 kg
+    const baseBelt = calcBodyweightBase(80, { enabled: true, pct: 100, clothingKg: 1.5, belt: true });
+    assert.equal(baseBelt.gearKg, 2.5);
+    assert.equal(baseBelt.rawTotalKg, 82.5);
+    assert.equal(baseBelt.baseKg, 82.5);
+
+    // Push-Ups mit variabler Prozentangabe (z. B. 65 % oder 68,5 % mit individueller Kleidung)
+    const push65 = calcBodyweightBase(80, { enabled: true, pct: 65, clothingKg: 1.5, belt: false });
+    assert.equal(push65.rawTotalKg, 81.5);
+    assert.equal(push65.baseKg, 53);
+
+    const pushCustom = calcBodyweightBase(80, { enabled: true, pct: 68.5, clothingKg: 0.7, belt: false });
+    assert.equal(pushCustom.rawTotalKg, 80.7);
+    assert.equal(pushCustom.baseKg, 55.3);
+
+    // Ohne hinterlegtes Körpergewicht kein falscher Basiswert
+    const missing = calcBodyweightBase(null, { enabled: true, pct: 100, clothingKg: 1.5, belt: false });
+    assert.equal(missing.enabled, true);
+    assert.equal(missing.hasBodyKg, false);
+    assert.equal(missing.baseKg, null);
+  });
+
+  test('calcBodyweightTotal addiert Zusatzgewicht, lässt 0 und Entlastung zu und verhindert negative Lasten', () => {
+    assert.equal(calcBodyweightTotal(81.5, 10), 91.5);
+    assert.equal(calcBodyweightTotal(81.5, 0), 81.5);
+    assert.equal(calcBodyweightTotal(81.5, -15), 66.5);
+    assert.equal(calcBodyweightTotal(50, -80), 0);
+  });
+
+  test('resolveBwConfig vererbt Übungs-Einstellungen, erlaubt Geräte-Überschreibungen und schaltet bei Pin aus', () => {
+    const exOn = { id: 'e1', bodyweight: true, bwPct: 100, bwClothingKg: 1.5, bwBelt: false };
+    const exOff = { id: 'e2' };
+
+    const machInherit = { id: 'm1', exerciseId: 'e1', unit: 'kg' };
+    const machOff = { id: 'm2', exerciseId: 'e1', unit: 'kg', bodyweight: false };
+    const machCustom = { id: 'm3', exerciseId: 'e2', unit: 'kg', bodyweight: true, bwPct: 65, bwClothingKg: 1, bwBelt: false };
+    const machPin = { id: 'm4', exerciseId: 'e1', unit: 'pin', bodyweight: true };
+
+    const r1 = resolveBwConfig(exOn, machInherit);
+    assert.equal(r1.enabled, true);
+    assert.equal(r1.source, 'exercise');
+    assert.equal(r1.pct, 100);
+
+    const r2 = resolveBwConfig(exOn, machOff);
+    assert.equal(r2.enabled, false);
+    assert.equal(r2.source, 'machine');
+
+    const r3 = resolveBwConfig(exOff, machCustom);
+    assert.equal(r3.enabled, true);
+    assert.equal(r3.source, 'machine');
+    assert.equal(r3.pct, 65);
+    assert.equal(r3.clothingKg, 1);
+
+    const r4 = resolveBwConfig(exOn, machPin);
+    assert.equal(r4.enabled, false);
+    assert.equal(r4.source, 'pin');
+
+    assert.deepEqual(readBwFields({ bodyweight: true, bwPct: '65', bwClothingKg: '1,5', bwBelt: true }), {
+      enabled: true, pct: 65, clothingKg: 1.5, belt: true
+    });
+  });
+});
+
 

@@ -2,6 +2,10 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.6.0 – 11.12.2026
+- **Körpergewicht automatisch mitrechnen (Klimmzüge, Dips, Push-Ups):** An jeder Übung und jedem Gerät (auch nachträglich beim Bearbeiten) lässt sich „Körpergewicht mitrechnen“ aktivieren – mit frei eintragbarem Prozent-Anteil (Standard 100 %), Kleidungs-Zuschlag (Standard 1,5 kg) und optionalem Gürtel (+1 kg).
+- **Alle 3 Werte im Training auf einen Blick:** Du tippst nur noch dein Zusatzgewicht (`+ kg`) ein; Basis (vom Gewicht am Trainingstag aus *Körper*), Zusatz und Gesamtgewicht werden direkt am Satz angezeigt und sauber für Volumen, Bestwerte & Wochenstand gerechnet.
+
 ## 4.5.1 – 11.12.2026
 - **Aufgeräumte Übersicht in allen Tabs (einklappbare Detailkarten):** Detailkarten wie Wochenplan, Muskelgruppen-Volumen, Konsistenz & Symmetrie, Bestwerte, Geräte-Verlauf, Aktuelle Maße, Körper-Analyse (Figur & Heatmap), Tageswerte unter Ernährung sowie das Farbschema unter Daten starten jetzt eingeklappt mit kompakter Zusammenfassung und öffnen sich bei Bedarf mit einem Tipp.
 

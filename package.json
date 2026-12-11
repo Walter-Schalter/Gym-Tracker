@@ -1,6 +1,6 @@
 {
   "name": "ironlog",
-  "version": "4.5.1",
+  "version": "4.6.0",
   "private": true,
   "description": "IRONLOG – Training & Ernährung (modulare PWA). Läuft 100% offline ohne Build-Schritt; package.json dient den Tests.",
   "type": "module",

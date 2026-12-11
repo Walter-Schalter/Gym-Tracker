@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.5.1';
-export const APP_BUILD = '4.5.1-pulse';
+export const APP_VERSION = '4.6.0';
+export const APP_BUILD = '4.6.0-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,14 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.6.0',
+    date: '2026-12-11',
+    items: [
+      'Körpergewicht automatisch mitrechnen (Klimmzüge, Dips, Push-Ups): Lässt sich an jeder Übung und jedem Gerät (auch nachträglich beim Bearbeiten) aktivieren – mit frei eintragbarem Prozent-Anteil (Standard 100 %), realistischem Kleidungs-Zuschlag (Standard 1,5 kg) und optionalem Gürtel (+1 kg).',
+      'Alle 3 Werte im Training sichtbar: Im Satz trägst du nur noch das Zusatzgewicht (+ kg) ein; Basis, Zusatz und Gesamtgewicht stehen direkt darunter und zählen sauber für Volumen, Bestwerte & Wochenstand.'
+    ]
+  },
   {
     v: '4.5.1',
     date: '2026-12-11',

@@ -1432,6 +1432,105 @@ await check('Statistik › Fortschritt: Wochenstand mit Nachhol-Erkennung, Vorwo
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
 });
 
+await check('Körpergewicht-Übungen: nachträglich bearbeiten, variable Prozente, Basis/Zusatz/Gesamt & Kontrast', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+
+  // 1. Körpergewicht (80 kg) unter Statistik › Körper eintragen
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
+  await p.click('[data-act="stats-tab"][data-v="body"]'); await p.waitForTimeout(300);
+  await p.click('[data-act="body-checkin"]'); await p.waitForTimeout(350);
+  await top(p).locator('#bc-kg').fill('80');
+  await top(p).locator('form button[type="submit"]').click(); await p.waitForTimeout(450);
+
+  // 2. Bestehende Übung nachträglich bearbeiten (100 % & 1,5 kg Standard, optional +1 kg Gürtel, keine Preset-%-Chips)
+  await p.click('.tab[data-tab="plan"]'); await p.waitForTimeout(250);
+  await p.click('[data-act="plan-tab"][data-v="library"]'); await p.waitForTimeout(300);
+  await p.locator('[data-act="lib-toggle"]').first().click(); await p.waitForTimeout(300);
+  await p.locator('[data-act="lib-edit-ex"]').first().click(); await p.waitForTimeout(350);
+  await top(p).locator('input[name="bodyweight"]').check(); await p.waitForTimeout(150);
+  assert.equal(await top(p).locator('input[name="bwPct"]').inputValue(), '100');
+  assert.equal(await top(p).locator('input[name="bwClothingKg"]').inputValue(), '1,5');
+  assert.equal(await top(p).locator('.bw-subfields button').count(), 0, 'keine Preset-%-Knöpfe');
+  assert.match(await top(p).locator('[data-bw-preview]').innerText(), /81,5 kg/);
+  await top(p).locator('input[name="bwBelt"]').check(); await p.waitForTimeout(150);
+  assert.match(await top(p).locator('[data-bw-preview]').innerText(), /82,5 kg/);
+  await top(p).locator('form button[type="submit"]').click(); await p.waitForTimeout(350);
+
+  // 3. Neue Übung „Push-Ups“ mit freiem Prozentwert (65 % von 81,5 kg = 53 kg Basis)
+  await p.click('[data-act="lib-add-ex"]'); await p.waitForTimeout(350);
+  await top(p).locator('input[name="name"]').fill('Push-Ups');
+  await top(p).locator('input[name="bodyweight"]').check(); await p.waitForTimeout(150);
+  await top(p).locator('input[name="bwPct"]').fill('65'); await p.waitForTimeout(150);
+  assert.match(await top(p).locator('[data-bw-preview]').innerText(), /53 kg/);
+  await top(p).locator('form button[type="submit"]').click(); await p.waitForTimeout(350);
+
+  // 4. Im Training hinzufügen, Zusatzgewicht eintragen & alle 3 Werte + Kontrast in 9 Schemata prüfen
+  await p.click('.tab[data-tab="workout"]'); await p.waitForTimeout(300);
+  await p.click('[data-act="add-exercise"]'); await p.waitForTimeout(350);
+  await top(p).locator('[data-pick]').filter({ hasText: 'Push-Ups' }).first().click(); await p.waitForTimeout(350);
+
+  const card = p.locator('.ex-card').filter({ hasText: 'Push-Ups' }).first();
+  await card.scrollIntoViewIfNeeded();
+  assert.match(await card.locator('.bw-bar').innerText(), /Basis 53 kg/);
+  assert.match(await card.locator('.set-head').innerText(), /\+ KG|\+ kg/i);
+
+  const s0 = card.locator('.set').nth(0);
+  await s0.locator('[data-field="weight"]').fill('10');
+  await s0.locator('[data-field="reps"]').fill('12');
+  await p.waitForTimeout(250);
+  const bw0 = await s0.locator('.set-bw-line').innerText();
+  assert.match(bw0, /Basis 53[\s\S]*Zusatz \+10[\s\S]*Gesamt 63 kg/);
+  await s0.locator('.set-check').click(); await p.waitForTimeout(250);
+
+  const s1 = card.locator('.set').nth(1);
+  await s1.locator('[data-field="reps"]').fill('15');
+  await s1.locator('.set-check').click(); await p.waitForTimeout(300);
+  assert.equal(await s1.locator('[data-field="weight"]').inputValue(), '0');
+  const bw1 = await s1.locator('.set-bw-line').innerText();
+  assert.match(bw1, /Basis 53[\s\S]*Zusatz 0[\s\S]*Gesamt 53 kg/);
+
+  for (const t of ['graphit', 'ozean', 'violett', 'limette', 'rot', 'gelb', 'orange', 'papier', 'sand']) {
+    await p.evaluate((id) => {
+      if (id === 'graphit') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', id);
+      if (id === 'papier' || id === 'sand') document.documentElement.setAttribute('data-kind', 'light');
+      else document.documentElement.removeAttribute('data-kind');
+    }, t);
+    await p.waitForTimeout(350);
+    assert.deepEqual(await p.evaluate(domContrast, '#view-workout'), [], `BW-Training Kontrast ${t}`);
+  }
+  await p.evaluate(() => { document.documentElement.removeAttribute('data-theme'); document.documentElement.removeAttribute('data-kind'); });
+  await p.waitForTimeout(350);
+
+  await p.setViewportSize({ width: 320, height: 700 });
+  await p.waitForTimeout(150);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.waitForTimeout(150);
+
+  // 5. Abschließen, im Verlauf alle 3 Werte prüfen & beim Bearbeiten reines Zusatzgewicht zurückerhalten
+  await p.click('[data-act="finish"]'); await p.waitForTimeout(450);
+  const finChoice = top(p).locator('[data-choice="checked"], [data-choice="all"]');
+  if (await finChoice.count()) { await finChoice.first().click(); await p.waitForTimeout(450); }
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(250);
+  await p.click('[data-act="stats-tab"][data-v="history"]'); await p.waitForTimeout(300);
+  const wLog = p.locator('#view-stats .log.is-workout').first();
+  await wLog.locator('[data-act="log-toggle"]').click();
+  const openLog = p.locator('#view-stats .log.is-workout.is-open').first();
+  await openLog.waitFor();
+  await p.waitForTimeout(350);
+  const logTxt = await openLog.innerText();
+  assert.match(logTxt, /63 kg\s+\(53 \+10\)\s+× 12/);
+  assert.match(logTxt, /53 kg\s+\(53 \+0\)\s+× 15/);
+
+  await openLog.locator('[data-act="log-open"]').first().click(); await p.waitForTimeout(350);
+  const editCard = p.locator('#view-workout .ex-card').filter({ hasText: 'Push-Ups' }).first();
+  assert.match(await editCard.locator('.bw-bar').innerText(), /Basis 53 kg/);
+  assert.equal(await editCard.locator('.set').nth(0).locator('[data-field="weight"]').inputValue(), '10');
+  assert.equal(await editCard.locator('.set').nth(1).locator('[data-field="weight"]').inputValue(), '0');
+});
+
 await browser.close();
 server.close();
 

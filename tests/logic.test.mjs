@@ -1653,3 +1653,134 @@ describe('Daily-Menü & Mahlzeiten-Serie', () => {
   });
 });
 
+describe('Körpergewicht-Übungen (Integration, Backup & Wochenstand)', () => {
+  test('Bestehende Übungen nachträglich bearbeiten, Push-Ups mit %, Sätze mit Basis+Zusatz+Gesamt, Backup & Wochenstand', () => {
+    const snap = {
+      exercises: JSON.parse(JSON.stringify(app.S.exercises)),
+      machines: JSON.parse(JSON.stringify(app.S.machines)),
+      splits: JSON.parse(JSON.stringify(app.S.splits)),
+      sessions: JSON.parse(JSON.stringify(app.S.sessions)),
+      weights: JSON.parse(JSON.stringify(app.Nutri.weights)),
+      draft: app.S.draft ? JSON.parse(JSON.stringify(app.S.draft)) : null,
+      drafts: JSON.parse(JSON.stringify(app.S.drafts))
+    };
+    try {
+      app.Nutri.weights = app.normWeightList([
+        { id: 'bw1', date: '2026-11-23', kg: 80, createdAt: 1 },
+        { id: 'bw2', date: TODAY, kg: 80, createdAt: 2 }
+      ]);
+
+      // Bestehende Übung ohne BW anlegen und nachträglich aktivieren (wie vorhandene Klimmzüge)
+      const pull = app.createExercise({ name: 'Klimmzüge', category: 'Rücken', machineName: 'Klimmzugstange', unit: 'kg' });
+      const pullMach = app.S.machines.find((m) => m.exerciseId === pull.id);
+      assert.equal(app.resolveBwConfig(pull, pullMach).enabled, false);
+
+      app.updateExercise(pull.id, { name: 'Klimmzüge', category: 'Rücken', bodyweight: true, bwPct: '100', bwClothingKg: '1,5', bwBelt: true });
+      const pullCfg = app.resolveBwConfig(pull, pullMach);
+      assert.equal(pullCfg.enabled, true);
+      assert.equal(pullCfg.pct, 100);
+      assert.equal(pullCfg.clothingKg, 1.5);
+      assert.equal(pullCfg.belt, true);
+
+      // Zweites Gerät derselben Übung ohne Körpergewicht (Assistierte Klimmzüge)
+      const assisted = app.createMachine(pull.id, { name: 'Assistiert (Maschine)', unit: 'pin', bodyweight: false });
+      assert.equal(app.resolveBwConfig(pull, assisted).enabled, false);
+
+      // Push-Ups mit variabler Prozentangabe (65 % von 81,5 kg = 53 kg Basis)
+      const push = app.createExercise({ name: 'Push-Ups', category: 'Brust', machineName: 'Boden', unit: 'kg', bodyweight: true, bwPct: '65', bwClothingKg: '1,5', bwBelt: false });
+      const pushMach = app.S.machines.find((m) => m.exerciseId === push.id);
+
+      // Entwurf im Training: Satz 1 mit +10 kg, Satz 2 ohne Eingabe (= 0 kg Zusatz)
+      app.S.draft = {
+        splitId: 'day_mon_push',
+        splitName: 'Montag – Push',
+        isRest: false,
+        date: TODAY,
+        entries: [{
+          entryId: 'ent_push',
+          exerciseId: push.id,
+          machineId: pushMach.id,
+          collapsed: false,
+          sets: [
+            { sid: 's1', weight: '10', reps: '12', type: 'normal', partials: 0, drops: [], completed: false },
+            { sid: 's2', weight: '', reps: '15', type: 'normal', partials: 0, drops: [], completed: false }
+          ]
+        }]
+      };
+      const bwState = app.entryBwState(app.S.draft.entries[0], TODAY);
+      assert.equal(bwState.hasBodyKg, true);
+      assert.equal(bwState.baseKg, 53);
+
+      assert.equal(app.completeSet(app.S.draft.entries[0], 0).ok, true);
+      assert.equal(app.completeSet(app.S.draft.entries[0], 1).ok, true);
+      assert.equal(app.S.draft.entries[0].sets[1].weight, '0');
+
+      const saved = app.finishDraft('all');
+      assert.ok(saved);
+      const savedPush = saved.entries.find((e) => e.exerciseId === push.id);
+      assert.equal(savedPush.sets[0].weight, 63);
+      assert.equal(savedPush.sets[0].bwBase, 53);
+      assert.equal(savedPush.sets[0].bwExtra, 10);
+      assert.equal(savedPush.sets[1].weight, 53);
+      assert.equal(savedPush.sets[1].bwBase, 53);
+      assert.equal(savedPush.sets[1].bwExtra, 0);
+
+      // Backup-Roundtrip behält Übungs-BW-Einstellungen und Satz-Details
+      const json = JSON.stringify(app.buildBackupPayload());
+      const parsed = app.parseBackup(json);
+      assert.equal(parsed.ok, true);
+      const bkPush = parsed.data.exercises.find((e) => e.id === push.id);
+      assert.equal(bkPush.bodyweight, true);
+      assert.equal(bkPush.bwPct, 65);
+      const bkSess = parsed.data.sessions.find((s) => s.id === saved.id);
+      assert.equal(bkSess.entries[0].sets[0].bwBase, 53);
+      assert.equal(bkSess.entries[0].sets[0].bwExtra, 10);
+
+      // Beim Bearbeiten werden reine Zusatzgewichte und historische Basis wiederhergestellt
+      const reopened = app.draftFromSession(saved);
+      assert.equal(reopened.entries[0].bwBaseSnapshot, 53);
+      assert.equal(reopened.entries[0].sets[0].weight, '10');
+      assert.equal(reopened.entries[0].sets[1].weight, '0');
+
+      // Alte Einheit vor 4.6.0 (ohne bwBase) behält Rohwert beim Bearbeiten (kein doppeltes Körpergewicht)
+      const legacySess = app.normSession({
+        id: 'legacy_pull', date: '2026-11-23', splitId: 'day_tue_pull', splitName: 'Dienstag – Pull', isRestDay: false,
+        entries: [{ exerciseId: pull.id, machineId: pullMach.id, sets: [{ weight: 90, reps: 8, type: 'normal', partials: 0, drops: [] }] }]
+      });
+      const legacyDraft = app.draftFromSession(legacySess);
+      assert.equal(legacyDraft.entries[0].bwLegacyRaw, true);
+      assert.equal(legacyDraft.entries[0].sets[0].weight, '90');
+      assert.equal(app.entryBwState(legacyDraft.entries[0], '2026-11-23').hasBodyKg, false);
+
+      // Wochenstand vergleicht Gesamtgewicht sauber über die Vorwoche (Vorwoche 90 kg -> diese Woche +5 kg -> 92,5 kg)
+      const pullCurr = app.normSession({
+        id: 'curr_pull', date: TODAY, splitId: 'day_tue_pull', splitName: 'Dienstag – Pull', isRestDay: false,
+        entries: [{ exerciseId: pull.id, machineId: pullMach.id, sets: [{ weight: 92.5, bwBase: 82.5, bwExtra: 10, reps: 8, type: 'normal', partials: 0, drops: [] }] }]
+      });
+      const rev = app.computeWeekReview({
+        sessions: [pullCurr, legacySess],
+        exercises: app.S.exercises,
+        machines: app.S.machines,
+        splits: app.S.splits,
+        today: TODAY,
+        compareMode: 'prev'
+      });
+      const cmp = rev.sessionGroups.flatMap((g) => g.items).find((x) => x.exerciseId === pull.id);
+      assert.ok(cmp);
+      assert.equal(cmp.cur.maxWeight, 92.5);
+      assert.equal(cmp.base.maxWeight, 90);
+      assert.equal(cmp.status, 'up');
+    } finally {
+      app.S.exercises = snap.exercises;
+      app.S.machines = snap.machines;
+      app.S.splits = snap.splits;
+      app.S.sessions = snap.sessions;
+      app.Nutri.weights = snap.weights;
+      app.S.draft = snap.draft;
+      app.S.drafts = snap.drafts;
+      app.Idx.touch();
+    }
+  });
+});
+
+

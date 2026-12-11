@@ -3,13 +3,69 @@
    ========================================================================== */
 
 import { CATEGORIES, MAX_TIMER_SEC } from './constants.js';
-import { addDays, dayIndex, mondayOf, pad2, parseNum } from './utils.js';
+import { addDays, clamp, dayIndex, mondayOf, pad2, parseNum } from './utils.js';
 
 export const isRealSet = (s) => Number(s.reps) > 0;
 export const realSets = (entry) => entry.sets.filter(isRealSet);
 export const isWorkingSet = (s) => s.type !== 'warmup' && Number(s.reps) > 0;
 export const isWorkoutSession = (sess) => Boolean(sess && !sess.isRestDay && Array.isArray(sess.entries) && sess.entries.length > 0);
 export const unitLabel = (unit) => (unit === 'pin' ? 'Pin' : 'kg');
+
+export const DEFAULT_BW_PCT = 100;
+export const DEFAULT_BW_CLOTHING_KG = 1.5;
+export const BW_BELT_KG = 1;
+
+export function readBwFields(obj) {
+  if (!obj || typeof obj !== 'object' || typeof obj.bodyweight !== 'boolean') return null;
+  if (!obj.bodyweight) {
+    return { enabled: false, pct: DEFAULT_BW_PCT, clothingKg: DEFAULT_BW_CLOTHING_KG, belt: false };
+  }
+  const rawPct = parseNum(obj.bwPct);
+  const pct = rawPct !== null && Number.isFinite(rawPct) && rawPct > 0
+    ? Math.round(clamp(rawPct, 1, 200) * 10) / 10
+    : DEFAULT_BW_PCT;
+  const rawCloth = parseNum(obj.bwClothingKg);
+  const clothingKg = rawCloth !== null && Number.isFinite(rawCloth) && rawCloth >= 0
+    ? Math.round(clamp(rawCloth, 0, 20) * 100) / 100
+    : DEFAULT_BW_CLOTHING_KG;
+  return { enabled: true, pct, clothingKg, belt: Boolean(obj.bwBelt) };
+}
+
+export function resolveBwConfig(ex, machine) {
+  if (machine && machine.unit === 'pin') {
+    return { enabled: false, pct: DEFAULT_BW_PCT, clothingKg: DEFAULT_BW_CLOTHING_KG, belt: false, source: 'pin' };
+  }
+  const mCfg = readBwFields(machine);
+  if (mCfg) return { ...mCfg, source: 'machine' };
+  const exCfg = readBwFields(ex);
+  if (exCfg) return { ...exCfg, source: 'exercise' };
+  return { enabled: false, pct: DEFAULT_BW_PCT, clothingKg: DEFAULT_BW_CLOTHING_KG, belt: false, source: 'none' };
+}
+
+export function calcBodyweightBase(bodyKg, cfg) {
+  const rawPct = cfg ? parseNum(cfg.pct) : null;
+  const pct = rawPct !== null && Number.isFinite(rawPct) && rawPct > 0
+    ? Math.round(clamp(rawPct, 1, 200) * 10) / 10
+    : DEFAULT_BW_PCT;
+  const rawCloth = cfg ? parseNum(cfg.clothingKg) : null;
+  const clothingKg = rawCloth !== null && Number.isFinite(rawCloth) && rawCloth >= 0
+    ? Math.round(clamp(rawCloth, 0, 20) * 100) / 100
+    : DEFAULT_BW_CLOTHING_KG;
+  const belt = Boolean(cfg && cfg.belt);
+  const beltKg = belt ? BW_BELT_KG : 0;
+  const gearKg = Math.round((clothingKg + beltKg) * 100) / 100;
+  const bw = bodyKg === null || bodyKg === undefined || bodyKg === '' ? NaN : Number(bodyKg);
+  if (!cfg || !cfg.enabled || !Number.isFinite(bw) || bw <= 0) {
+    return { enabled: Boolean(cfg && cfg.enabled), hasBodyKg: false, bodyKg: null, pct, clothingKg, belt, beltKg, gearKg, rawTotalKg: null, baseKg: null };
+  }
+  const rawTotalKg = Math.round((bw + gearKg) * 100) / 100;
+  const baseKg = Math.round((rawTotalKg * (pct / 100)) * 10) / 10;
+  return { enabled: true, hasBodyKg: true, bodyKg: bw, pct, clothingKg, belt, beltKg, gearKg, rawTotalKg, baseKg };
+}
+
+export function calcBodyweightTotal(baseKg, extraKg) {
+  return Math.max(0, Math.round(((Number(baseKg) || 0) + (Number(extraKg) || 0)) * 100) / 100);
+}
 
 export function effectiveReps(reps, partials = 0) {
   const r = Number(reps) || 0;
