@@ -2,6 +2,12 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.5.0 – 11.12.2026
+- **Statistik › Fortschritt – „Wochenstand“:** Neuer aktiver Wochenvergleich für echte Trainingswerte (Gewicht, Wiederholungen inkl. Partials und Volumen – ohne geschätztes 1RM). Standardmäßig als Hauptansicht unter Fortschritt, jederzeit umschaltbar auf den gewohnten Übungsverlauf.
+- **3 Vergleichs-Modi:** Vergleich gegen die **Vorwoche** (mit automatischem Rückfall auf die letzte Einheit davor bei Pause/Krankheit), den **Ø der letzten 4 aktiven Wochen** oder jede beliebige **Kalenderwoche** (z. B. KW 16 vs. KW 50).
+- **Nachhol-Erkennung:** Wenn eine geplante Einheit an einem anderen Wochentag nachgeholt wird (z. B. Montag-Push am Mittwoch), erkennt der Wochenstand das automatisch („Mi nachgeholt“) und vergleicht sauber mit dem passenden Split.
+- **Übersichtlicher Aufbau:** Wochen-Puls mit Stärker/Stabil/Schwächer-Balken und Volumen-Delta, Plan-Status, Muskelgruppen-Balken mit Vergleichs-Marker sowie filterbare, aufklappbare Übungsdetails.
+
 ## 4.4.1 – 08.12.2026
 - **Geschätzter Tagesverbrauch deutlich ruhiger & genauer:** Statt empfindlicher Tag-zu-Tag-Differenzen wird nun die gesamte kumulative Kalorienbilanz per robuster Ausgleichsrechnung (Huber-Ausreißerschutz + weiche Zeitgewichtung) auf alle Wiegungen gelegt – einzelne frühe oder späte Wiegezeiten führen nicht mehr zu 200+ kcal Sprüngen.
 

@@ -1293,6 +1293,107 @@ await check('Ernährung: Daily-Menü ersetzt Vorlagen (Alle 2 Tage sperrt Zwisch
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
 });
 
+await check('Statistik › Fortschritt: Wochenstand mit Nachhol-Erkennung, Vorwoche/Ø4Wo/KW-Vergleich, Wechsel zu Übungen & Kontrast', async (p) => {
+  await open(p); await closeChangelog(p);
+  await p.evaluate(() => new Promise((res, rej) => {
+    const rq = indexedDB.open('GymProgressDB', 1);
+    rq.onsuccess = () => {
+      const db = rq.result;
+      const tx = db.transaction(['splits', 'sessions', 'meta'], 'readwrite');
+      tx.objectStore('splits').getAll().onsuccess = (e) => {
+        const splits = e.target.result;
+        const push = splits.find((s) => /Push/.test(s.name));
+        const pull = splits.find((s) => /Pull/.test(s.name));
+        const toIsoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const now = new Date();
+        const wd = now.getDay() || 7;
+        const curMon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (wd - 1), 12);
+        const shift = (base, days) => toIsoLocal(new Date(base.getFullYear(), base.getMonth(), base.getDate() + days, 12));
+        const kw16Mon = '2026-04-13';
+
+        const mk = (id, date, sp, entries) => ({ id, date, timestamp: new Date(`${date}T12:00:00Z`).getTime(), splitId: sp.id, splitName: sp.name, isRestDay: false, entries });
+        const pushItems = push.items.slice(0, 3);
+        const sess = [
+          // KW 16 (Vergleichswoche)
+          mk('e2e_kw16', kw16Mon, push, [
+            { exerciseId: pushItems[0].exerciseId, machineId: pushItems[0].defaultMachineId, sets: [{ weight: 8, reps: 10 }, { weight: 8, reps: 10 }] },
+            { exerciseId: pushItems[2].exerciseId, machineId: pushItems[2].defaultMachineId, sets: [{ weight: 50, reps: 10 }, { weight: 50, reps: 10 }] }
+          ]),
+          // Vorwoche
+          mk('e2e_prev_push', shift(curMon, -7), push, [
+            { exerciseId: pushItems[0].exerciseId, machineId: pushItems[0].defaultMachineId, sets: [{ weight: 10, reps: 8 }, { weight: 10, reps: 8 }] },
+            { exerciseId: pushItems[1].exerciseId, machineId: pushItems[1].defaultMachineId, sets: [{ weight: 10, reps: 10 }, { weight: 10, reps: 10 }] },
+            { exerciseId: pushItems[2].exerciseId, machineId: pushItems[2].defaultMachineId, sets: [{ weight: 60, reps: 8 }, { weight: 60, reps: 8 }] }
+          ]),
+          mk('e2e_prev_pull', shift(curMon, -6), pull, [
+            { exerciseId: pull.items[0].exerciseId, machineId: pull.items[0].defaultMachineId, sets: [{ weight: 12, reps: 10 }, { weight: 12, reps: 10 }] }
+          ]),
+          // Aktuelle Woche: Montag geskippt, am Mittwoch nachgeholt
+          { id: 'e2e_cur_skip', date: shift(curMon, 0), timestamp: 100, splitId: push.id, splitName: push.name, isRestDay: true, skipKind: 'skip', entries: [] },
+          mk('e2e_cur_wed', shift(curMon, 2), push, [
+            { exerciseId: pushItems[0].exerciseId, machineId: pushItems[0].defaultMachineId, sets: [{ weight: 10, reps: 9 }, { weight: 10, reps: 9 }] },
+            { exerciseId: pushItems[1].exerciseId, machineId: pushItems[1].defaultMachineId, sets: [{ weight: 10, reps: 9 }, { weight: 10, reps: 9 }] },
+            { exerciseId: pushItems[2].exerciseId, machineId: pushItems[2].defaultMachineId, sets: [{ weight: 65, reps: 8 }, { weight: 65, reps: 8 }] }
+          ])
+        ];
+        for (const s of sess) tx.objectStore('sessions').put(s);
+        tx.objectStore('meta').put({ key: 'seenChangelogV2', value: true });
+      };
+      tx.oncomplete = () => { db.close(); res(); };
+      tx.onerror = rej;
+    };
+    rq.onerror = rej;
+  }));
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+
+  await p.click('.tab[data-tab="stats"]'); await p.waitForTimeout(200);
+  await p.click('[data-act="stats-tab"][data-v="progress"]'); await p.waitForTimeout(300);
+
+  // Standardansicht ist Wochenstand (ohne e1RM-Hinweis)
+  assert.equal(await p.locator('[data-act="prog-view"][data-v="week"]').getAttribute('aria-pressed'), 'true');
+  const txt = await p.locator('#view-stats').innerText();
+  assert.match(txt, /Mi nachgeholt/);
+  assert.match(txt, /\+5 kg|\+2 Wdh\./);
+  assert.equal(/1RM/i.test(txt), false, 'Wochenstand arbeitet ohne e1RM');
+  assert.ok(await p.locator('.wr-mrow').count() >= 1);
+
+  // Übungszeile aufklappen
+  await p.locator('.wr-ex-head').first().click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('.wr-ex.is-open').count(), 1);
+  assert.match(await p.locator('.wr-ex.is-open .wr-ex-voldelta').innerText(), /Volumen-Unterschied/);
+
+  // Ø 4 Wo. und KW wählen (KW 16)
+  await p.click('[data-act="wr-mode"][data-v="avg4"]'); await p.waitForTimeout(200);
+  assert.match(await p.locator('.wr-vs-pill').innerText(), /Ø 4 Wo\./);
+  await p.click('[data-act="wr-mode"][data-v="week"]'); await p.waitForTimeout(200);
+  await p.selectOption('#wr-compare-week', '2026-04-13'); await p.waitForTimeout(200);
+  assert.match(await p.locator('.wr-vs-pill').innerText(), /KW 16/);
+
+  // Kontrast auf befülltem Wochenstand in allen 9 Farbschemata prüfen (nach 170-ms-Farbübergang)
+  for (const t of ['graphit', 'ozean', 'violett', 'limette', 'rot', 'gelb', 'orange', 'papier', 'sand']) {
+    await p.evaluate((id) => {
+      if (id === 'graphit') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', id);
+      if (id === 'papier' || id === 'sand') document.documentElement.setAttribute('data-kind', 'light');
+      else document.documentElement.removeAttribute('data-kind');
+    }, t);
+    await p.waitForTimeout(350);
+    assert.deepEqual(await p.evaluate(domContrast, '#view-stats'), [], `Wochenstand Kontrast ${t}`);
+  }
+  await p.evaluate(() => { document.documentElement.removeAttribute('data-theme'); document.documentElement.removeAttribute('data-kind'); });
+  await p.waitForTimeout(350);
+
+  // Umschalten auf Übungsdiagramm bleibt voll erhalten
+  await p.click('[data-act="prog-view"][data-v="exercise"]'); await p.waitForTimeout(250);
+  assert.equal(await p.locator('#prog-ex').count(), 1);
+  assert.equal(await p.locator('#prog-chart').count(), 1);
+
+  // Schmale Breite 320px ohne Überlauf
+  await p.setViewportSize({ width: 320, height: 700 });
+  await p.click('[data-act="prog-view"][data-v="week"]'); await p.waitForTimeout(200);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+});
+
 await browser.close();
 server.close();
 

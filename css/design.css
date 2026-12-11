@@ -291,7 +291,7 @@ button.row:active, label.row:active { background: var(--surface-2); }
 /* ---------- Statistik, Ernährung, Telemetrie: einheitliche Flächen ------------- */
 .plan-day-toggle, .target-row, .nw-stat, .wg-card, .wg-fc { border-color: transparent; }
 .telem-kpi, .streak-bar-wrap, .tgoal, .hm-range, .hm-wrap, .hm-chip, .hm-detail, .hm-kpi,
-.log, .nmeter, .npower-btn, .lib-ex { border-color: transparent; }
+.log, .nmeter, .npower-btn, .lib-ex, .wr-kpi, .wr-plan-item:not(.is-catchup) { border-color: transparent; }
 .npower-btn { background-color: var(--surface); background-image: var(--card-sheen); box-shadow: var(--card-shadow); }
 .hm-chip.is-active, .hm-chip[aria-pressed="true"] { border-color: transparent; }
 .hm-chip { min-height: 40px; }   /* mit Trefferzone (::after, ±4) und Zeilenabstand ≥ 44 pt */

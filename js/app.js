@@ -22,6 +22,7 @@ import {
   effectiveReps, calcE1RM, calcSetVolume,
   capForgottenTimer as _capForgottenTimer,
   fmtTimer, fmtDurationShort, fmtDurationText, SPLIT_SEPARATOR, shortSplitName,
+  WEEKDAY_WORDS, WEEKDAY_CONNECTORS, weekdaysInName, splitWeekdays,
   detectSetPR, sessionPRs, calcMuscleSymmetry, calcConsistencyTelemetry
 } from './workout-math.js';
 import { VIZ_COLORS, vizColor, renderLineChart } from './charts.js';
@@ -29,6 +30,7 @@ import { computeMuscleHeatmap, renderHeatmapCard } from './heatmap.js';
 import { RECAP_STYLES, buildRecapData, renderRecapCanvas, exportRecapPng, recapAccent } from './recap.js';
 import { normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros } from './macro-matcher.js';
 import { animateNumbers, animateRings, triggerPrBurst } from './ui-motion.js';
+import { computeWeekReview, listAvailableWeeks } from './week-review.js';
 
 const capForgottenTimer = (d = S.draft) => _capForgottenTimer(d);
 
@@ -58,7 +60,11 @@ const S = {
     nutri: { tab: 'track', date: null, detail: null, goalHistOpen: false, weightOpen: false, filter: 'all', pickLimit: 40, range: '7', from: null, to: null, metric: 'kcal', bar: null, open: new Set(), listLimit: 30 },
     calYear: new Date().getFullYear(),
     calMonth: new Date().getMonth(),
-    prog: { exerciseId: null, filter: 'AUTO', metric: 'e1rm', range: '1M', listLimit: 40 },
+    prog: {
+      view: 'week',
+      exerciseId: null, filter: 'AUTO', metric: 'e1rm', range: '1M', listLimit: 40,
+      weekMonday: null, compareMode: 'prev', compareMonday: null, exFilter: 'all', exOpen: new Set()
+    },
     historyLimit: 40,
     historyOpen: new Set(),
     planOpen: new Set(),
@@ -641,52 +647,7 @@ const Persist = {
    ========================================================================== */
 
 /* ---------- Wochentage & Trainingstage -------------------------------------
-   Vorher war die Zuordnung Wochentag → Trainingstag fest an die sechs
-   Start-IDs gebunden; selbst angelegte Tage wurden nie automatisch gewählt.
-   Jetzt wird der Wochentag aus dem Namen gelesen („Montag – Push“,
-   „Sa & So – Pause“, „Push (Mo/Do)“); die alten IDs bleiben als Rückfall. */
-const WEEKDAY_WORDS = [
-  [1, ['montag', 'montags', 'monday'], ['mo', 'mon']],
-  [2, ['dienstag', 'dienstags', 'tuesday'], ['di', 'tue']],
-  [3, ['mittwoch', 'mittwochs', 'wednesday'], ['mi', 'wed']],
-  [4, ['donnerstag', 'donnerstags', 'thursday'], ['do', 'thu']],
-  [5, ['freitag', 'freitags', 'friday'], ['fr', 'fri']],
-  [6, ['samstag', 'samstags', 'sonnabend', 'saturday'], ['sa', 'sat']],
-  [7, ['sonntag', 'sonntags', 'sunday'], ['so', 'sun']]
-];
-const WEEKDAY_CONNECTORS = new Set(['und', 'and', 'bis']);
-const LEGACY_SPLIT_WEEKDAYS = {
-  day_mon_push: [1], day_tue_pull: [2], day_wed_rest: [3],
-  day_thu_legs: [4], day_fri_shoulders_arms: [5], day_weekend_rest: [6, 7]
-};
-
-function weekdaysInName(name) {
-  const found = new Set();
-  const segments = String(name || '').toLowerCase().split(/\s[–—-]\s|[:|()\[\]]/);
-  for (const seg of segments) {
-    const tokens = seg.split(/[^a-zäöüß]+/).filter(Boolean);
-    if (!tokens.length) continue;
-    const abbrevDays = [];
-    let onlyWeekdayTokens = true;
-    for (const t of tokens) {
-      const full = WEEKDAY_WORDS.find(([, names]) => names.includes(t));
-      if (full) { found.add(full[0]); continue; }
-      const abbr = WEEKDAY_WORDS.find(([, , abbrs]) => abbrs.includes(t));
-      if (abbr) { abbrevDays.push(abbr[0]); continue; }
-      if (!WEEKDAY_CONNECTORS.has(t)) onlyWeekdayTokens = false;
-    }
-    // Kürzel („Mo“, „Do“ …) zählen nur, wenn der Abschnitt ausschließlich aus
-    // Wochentagen besteht – sonst würde „so“ in normalem Text falsch treffen.
-    if (onlyWeekdayTokens) abbrevDays.forEach((d) => found.add(d));
-  }
-  return found;
-}
-
-function splitWeekdays(split) {
-  const fromName = weekdaysInName(split.name);
-  if (fromName.size) return fromName;
-  return new Set(LEGACY_SPLIT_WEEKDAYS[split.id] || []);
-}
+   Wochentags-Erkennung (weekdaysInName, splitWeekdays) liegt in workout-math.js. */
 
 function splitById(id) {
   return S.splits.find((s) => s.id === id) || null;
@@ -4306,9 +4267,14 @@ Views.stats = {
     } else if (S.ui.statsTab === 'body') {
       patch(host, bodyMarkup());
     } else if (S.ui.statsTab === 'progress') {
-      const st = progressState();
-      patch(host, progressMarkup(st));
-      drawProgressChart(st);
+      const pv = S.ui.prog.view === 'exercise' ? 'exercise' : 'week';
+      if (pv === 'exercise') {
+        const st = progressState();
+        patch(host, html`${progressTopSwitch('exercise')}${progressMarkup(st)}`);
+        drawProgressChart(st);
+      } else {
+        patch(host, html`${progressTopSwitch('week')}${weekReviewMarkup()}`);
+      }
     } else {
       patch(host, overviewMarkup());
     }
@@ -4933,6 +4899,444 @@ Actions['prog-filter'] = (el) => { S.ui.prog.filter = el.dataset.v; S.ui.prog.li
 Actions['prog-more'] = () => { S.ui.prog.listLimit = Math.max(PROGRESS_PAGE, Number(S.ui.prog.listLimit) || 0) + PROGRESS_PAGE; renderView('stats'); };
 Actions['prog-metric'] = (el) => { S.ui.prog.metric = el.dataset.v; haptic(); renderView('stats'); };
 Actions['prog-range'] = (el) => { S.ui.prog.range = el.dataset.v; haptic(); renderView('stats'); };
+
+/* ---------- Wochenstand (Wochenvergleich ohne e1RM) -------------------------- */
+function progressTopSwitch(active) {
+  return html`
+    <div class="wr-top-switch">
+      ${segmented({
+        act: 'prog-view',
+        value: active,
+        label: 'Darstellung im Fortschritt',
+        options: [
+          { value: 'week', label: 'Wochenstand' },
+          { value: 'exercise', label: 'Übungen' }
+        ]
+      })}
+    </div>`;
+}
+
+function fmtSigned(n, digits = 0, suffix = '') {
+  const num = Number(n) || 0;
+  const sign = num > 0 ? '+' : num < 0 ? '−' : '±';
+  return `${sign}${fmtNum(Math.abs(num), digits)}${suffix}`;
+}
+
+function fmtVolValue(v, unit) {
+  return unit === 'pin' ? `${fmtNum(v, 0)} Vol.` : `${fmtNum(v, 0)} kg`;
+}
+
+function wrPlanIcon(status) {
+  switch (status) {
+    case 'done': return icon('check');
+    case 'catchup': return icon('refresh');
+    case 'sick': return icon('sick');
+    case 'skip': return icon('skip');
+    case 'missed': return icon('alert');
+    case 'extra': return icon('plus');
+    default: return icon('calendar');
+  }
+}
+
+function weekReviewMarkup() {
+  const ui = S.ui.prog;
+  const review = computeWeekReview({
+    sessions: S.sessions,
+    exercises: S.exercises,
+    machines: S.machines,
+    splits: S.splits,
+    volumeTargets: S.volumeTargets,
+    today: todayIso(),
+    weekMonday: ui.weekMonday,
+    compareMode: ui.compareMode,
+    compareMonday: ui.compareMonday
+  });
+
+  if (review.compareMode === 'week' && !ui.compareMonday && review.compareMonday) {
+    ui.compareMonday = review.compareMonday;
+  }
+
+  const weekOptions = review.availableWeeks.slice();
+  if (!weekOptions.some((w) => w.monday === review.targetMonday)) {
+    weekOptions.push({
+      monday: review.targetMonday,
+      sunday: review.targetSunday,
+      week: review.targetWeek,
+      year: review.targetYear,
+      range: review.targetRange,
+      workouts: review.totals.workouts,
+      isCurrent: review.isCurrentWeek
+    });
+    weekOptions.sort((a, b) => b.monday.localeCompare(a.monday));
+  }
+  const multiYear = new Set(weekOptions.map((w) => w.year)).size > 1;
+  const compareOptions = review.availableWeeks.filter((w) => w.workouts > 0 && w.monday !== review.targetMonday);
+  const cmpMultiYear = new Set(compareOptions.map((w) => w.year)).size > 1;
+
+  const controlsCard = html`
+    <section class="card wr-ctrl" aria-label="Woche und Vergleich auswählen">
+      <div class="wr-ctrl-row">
+        <button type="button" class="icon-btn icon-btn--soft" data-act="wr-shift" data-dir="-1" aria-label="Vorherige Woche">${icon('chevron-left')}</button>
+        <div class="select-wrap wr-week-select-wrap">
+          <select class="input wr-select" id="wr-week" data-change="wr-week" aria-label="Woche auswählen">
+            ${weekOptions.map((w) => html`
+              <option value="${w.monday}" ${w.monday === review.targetMonday ? raw('selected') : ''}>
+                KW ${w.week}${multiYear ? `/${String(w.year).slice(-2)}` : ''} · ${w.range}${w.isCurrent ? ' · Aktuell' : ''}
+              </option>`)}
+          </select>
+          ${icon('chevron-down', 'select-chevron')}
+        </div>
+        <button type="button" class="icon-btn icon-btn--soft" data-act="wr-shift" data-dir="1" aria-label="Nächste Woche" ${review.isCurrentWeek ? raw('disabled') : ''}>${icon('chevron-right')}</button>
+      </div>
+
+      ${!review.isCurrentWeek ? html`
+        <div class="wr-ctrl-today">
+          <button type="button" class="pill-btn pill-btn--accent" data-act="wr-today">${icon('undo')}Zur aktuellen Woche</button>
+        </div>` : ''}
+
+      <div class="wr-ctrl-mode">
+        ${segmented({
+          act: 'wr-mode',
+          value: review.compareMode,
+          small: true,
+          label: 'Vergleichen mit',
+          options: [
+            { value: 'prev', label: 'Vorwoche' },
+            { value: 'avg4', label: 'Ø 4 Wo.' },
+            { value: 'week', label: 'KW wählen' }
+          ]
+        })}
+      </div>
+
+      ${review.compareMode === 'week' ? html`
+        <div class="wr-cmp-pick">
+          <label class="wr-cmp-lbl" for="wr-compare-week">Vergleich</label>
+          ${compareOptions.length ? html`
+            <div class="select-wrap wr-cmp-select-wrap">
+              <select class="input wr-select" id="wr-compare-week" data-change="wr-compare-week" aria-label="Vergleichswoche auswählen">
+                ${compareOptions.map((w) => html`
+                  <option value="${w.monday}" ${w.monday === review.compareMonday ? raw('selected') : ''}>
+                    KW ${w.week}${cmpMultiYear ? `/${String(w.year).slice(-2)}` : ''} · ${w.range} (${plural(w.workouts, 'Einh.', 'Einh.')})
+                  </option>`)}
+              </select>
+              ${icon('chevron-down', 'select-chevron')}
+            </div>` : html`<span class="wr-cmp-empty">Noch keine weitere Trainingswoche vorhanden</span>`}
+        </div>` : ''}
+    </section>`;
+
+  const planCard = review.plan.items.length ? html`
+    <section class="card wr-plan-card" aria-labelledby="wr-plan-title">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title" id="wr-plan-title">Wochenplan</h2>
+          <p class="card-sub">${review.plan.plannedCount > 0 ? `${review.plan.doneCount} von ${review.plan.plannedCount} Einheiten` : plural(review.totals.workouts, 'Einheit', 'Einheiten')}</p>
+        </div>
+        ${review.plan.catchupItems.length ? html`<span class="badge badge--accent">${icon('refresh')}${review.plan.catchupItems.some((c) => /nachgeholt/.test(c.note)) ? 'Nachgeholt' : 'Verschoben'}</span>` : ''}
+      </div>
+      <div class="card-body">
+        <div class="wr-plan-list">
+          ${review.plan.items.map((p) => html`
+            <div class="${cls('wr-plan-item', `is-${p.status}`)}">
+              <span class="wr-plan-ico" aria-hidden="true">${wrPlanIcon(p.status)}</span>
+              <span class="wr-plan-text">
+                <b>${p.name}</b>
+                <span class="wr-plan-note">${p.note}</span>
+              </span>
+            </div>`)}
+        </div>
+        ${review.plan.catchupItems.length ? html`
+          <p class="wr-plan-hint">
+            ${review.plan.catchupItems.map((c) => `„${c.name}“ (${c.note})`).join(' · ')} – zählt normal im Vergleich.
+          </p>` : ''}
+      </div>
+    </section>` : '';
+
+  const t = review.totals;
+  if (!t.workouts) {
+    return html`
+      ${controlsCard}
+      <div class="card">
+        ${emptyState({
+          iconName: 'chart',
+          title: `Keine Einheiten in KW ${review.targetWeek}`,
+          text: review.isCurrentWeek
+            ? 'Sobald du diese Woche trainiert hast, siehst du hier deinen aktiven Vergleich bei Gewicht, Wiederholungen und Volumen.'
+            : 'In dieser Kalenderwoche wurden keine Trainingseinheiten gespeichert.'
+        })}
+      </div>
+      ${planCard}`;
+  }
+
+  // Hero-Karte: Volumen-KPI & Sätze-KPI
+  let volVal = `${fmtNum(t.totalWeekKg, 0)} kg`;
+  let volSub = 'Gesamtvolumen dieser Woche';
+  let volCls = '';
+  if (t.comparedCount > 0 && (t.compKgCur > 0 || t.compKgBase > 0)) {
+    volVal = fmtSigned(t.compKgDelta, 0, ' kg');
+    volCls = t.compKgDelta > 0 ? 'delta-up' : t.compKgDelta < 0 ? 'delta-down' : '';
+    const pctStr = t.compKgPct !== null ? `${fmtSigned(t.compKgPct, 1, ' %')} · ` : '';
+    volSub = `${pctStr}${fmtNum(t.compKgCur, 0)} vs. ${fmtNum(t.compKgBase, 0)} kg`;
+  } else if (t.comparedCount > 0 && (t.compPinCur > 0 || t.compPinBase > 0)) {
+    volVal = t.compPinPct !== null ? fmtSigned(t.compPinPct, 1, ' %') : '±0 %';
+    volCls = t.compPinDelta > 0 ? 'delta-up' : t.compPinDelta < 0 ? 'delta-down' : '';
+    volSub = `Pin-Volumen · ${fmtNum(t.compPinCur, 0)} vs. ${fmtNum(t.compPinBase, 0)}`;
+  }
+
+  const setsSub = t.comparedCount > 0
+    ? [
+        t.compSetsDelta === 0 ? 'Gleiche Satzzahl' : `${fmtSigned(t.compSetsDelta, 1)} Sätze vs. Vergl.`,
+        t.heavierCount > 0 ? `${t.heavierCount}× schwerer` : ''
+      ].filter(Boolean).join(' · ')
+    : `${plural(t.workouts, 'Einheit', 'Einheiten')}${t.weightPrCount > 0 ? ` · ${t.weightPrCount}× Bestlast` : ''}`;
+
+  const upPct = t.comparedCount > 0 ? (t.upCount / t.comparedCount) * 100 : 0;
+  const samePct = t.comparedCount > 0 ? (t.sameCount / t.comparedCount) * 100 : 0;
+  const downPct = t.comparedCount > 0 ? Math.max(0, 100 - upPct - samePct) : 0;
+
+  const heroCard = html`
+    <section class="card wr-hero" aria-labelledby="wr-hero-title">
+      <div class="wr-hero-top">
+        <span class="wr-week-pill num">KW ${review.targetWeek} · ${review.targetRange}</span>
+        <span class="wr-vs-pill">vs. ${review.compareLabel}</span>
+      </div>
+      <h2 class="wr-verdict" id="wr-hero-title">${review.headline}</h2>
+      <p class="wr-sub">${review.subline}</p>
+
+      ${t.comparedCount > 0 ? html`
+        <div class="wr-ratio-wrap">
+          <div class="wr-ratio" role="img" aria-label="${t.upCount} stärker, ${t.sameCount} stabil, ${t.downCount} schwächer">
+            ${upPct > 0 ? html`<i class="wr-ratio-seg is-up" style="width:${upPct.toFixed(2)}%"></i>` : ''}
+            ${samePct > 0 ? html`<i class="wr-ratio-seg is-same" style="width:${samePct.toFixed(2)}%"></i>` : ''}
+            ${downPct > 0 ? html`<i class="wr-ratio-seg is-down" style="width:${downPct.toFixed(2)}%"></i>` : ''}
+          </div>
+          <div class="wr-legend num">
+            <span class="wr-leg"><i class="is-up"></i>${t.upCount} stärker</span>
+            <span class="wr-leg"><i class="is-same"></i>${t.sameCount} stabil</span>
+            <span class="wr-leg"><i class="is-down"></i>${t.downCount} schwächer</span>
+            ${t.newCount > 0 ? html`<span class="wr-leg-muted">· ${t.newCount} neu</span>` : ''}
+            ${t.noBaselineCount > 0 ? html`<span class="wr-leg-muted">· ${t.noBaselineCount} ohne Vergl.</span>` : ''}
+          </div>
+        </div>` : ''}
+
+      <div class="wr-kpis num">
+        <div class="wr-kpi">
+          <p class="wr-kpi-lbl">${t.comparedCount > 0 ? 'Volumen (vergleichbar)' : 'Wochen-Volumen'}</p>
+          <p class="${cls('wr-kpi-val', volCls)}">${volVal}</p>
+          <p class="wr-kpi-sub">${volSub}</p>
+        </div>
+        <div class="wr-kpi">
+          <p class="wr-kpi-lbl">Arbeitssätze</p>
+          <p class="wr-kpi-val">${t.totalWeekSets}<small> Sätze</small></p>
+          <p class="wr-kpi-sub">${setsSub}</p>
+        </div>
+      </div>
+    </section>`;
+
+  const musclesCard = review.muscleRows.length ? html`
+    <section class="card wr-muscles-card" aria-labelledby="wr-muscles-title">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title" id="wr-muscles-title">Volumen nach Muskelgruppe</h2>
+          <p class="card-sub">Arbeitssätze · vs. ${review.compareLabel}</p>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="wr-mrows">
+          ${review.muscleRows.map((r) => {
+            const curPct = clamp((r.curSets / review.maxMuscleSets) * 100, 0, 100);
+            const basePct = clamp((r.baseSets / review.maxMuscleSets) * 100, 0, 100);
+            const deltaText = r.delta === 0 ? '±0' : fmtSigned(r.delta, 1);
+            return html`
+              <div class="wr-mrow">
+                <div class="wr-mhead">
+                  <span class="wr-mname-wrap">
+                    <span class="wr-mname">${r.name}</span>
+                    ${r.pending ? html`<span class="wr-mpend">Einheit offen</span>` : ''}
+                  </span>
+                  <span class="wr-mvals num">
+                    <b>${fmtNum(r.curSets, 1)}</b>
+                    <span class="wr-mbase">vs. ${fmtNum(r.baseSets, 1)}</span>
+                    <em class="${cls('wr-mdelta', r.delta > 0 && 'is-up', r.delta < 0 && !r.pending && 'is-down')}">${deltaText}</em>
+                  </span>
+                </div>
+                <div class="wr-mtrack" aria-hidden="true">
+                  ${curPct > 0 ? html`<i class="wr-mfill" style="width:${curPct.toFixed(1)}%"></i>` : ''}
+                  ${r.baseSets > 0 ? html`<i class="wr-mtick" style="left:${basePct.toFixed(1)}%"></i>` : ''}
+                </div>
+              </div>`;
+          })}
+        </div>
+        <div class="wr-mlegend">
+          <span><i class="wr-mleg-bar"></i>KW ${review.targetWeek}</span>
+          <span><i class="wr-mleg-tick"></i>${review.compareLabel}</span>
+        </div>
+      </div>
+    </section>` : '';
+
+  const exFilter = ui.exFilter || 'all';
+  const totalExercises = review.sessionGroups.reduce((n, g) => n + g.items.length, 0);
+  const filteredGroups = review.sessionGroups
+    .map((g) => ({
+      ...g,
+      items: exFilter === 'all' ? g.items : g.items.filter((it) => it.status === exFilter)
+    }))
+    .filter((g) => g.items.length > 0);
+
+  const filterChips = [
+    { v: 'all', label: `Alle (${totalExercises})` },
+    { v: 'up', label: `↑ Stärker (${t.upCount})` },
+    { v: 'down', label: `↓ Schwächer (${t.downCount})` },
+    { v: 'same', label: `= Stabil (${t.sameCount})` }
+  ];
+
+  const exCard = html`
+    <section class="card wr-ex-card" aria-labelledby="wr-ex-title">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title" id="wr-ex-title">Übungen im Vergleich</h2>
+          <p class="card-sub">${plural(totalExercises, 'Übung', 'Übungen')} in KW ${review.targetWeek}</p>
+        </div>
+      </div>
+      <div class="card-body wr-ex-card-body">
+        <div class="chips wr-filters" role="group" aria-label="Übungen filtern">
+          ${filterChips.map((f) => html`
+            <button type="button" class="${cls('chip', exFilter === f.v && 'is-active')}" data-act="wr-filter" data-v="${f.v}"
+                    aria-pressed="${exFilter === f.v ? 'true' : 'false'}">${f.label}</button>`)}
+        </div>
+
+        ${filteredGroups.length ? filteredGroups.map((g) => html`
+          <div class="wr-grp" data-key="grp-${g.sessionId}">
+            <div class="wr-grp-head">
+              <span class="wr-grp-title">${g.splitName}</span>
+              <span class="wr-grp-date num">${g.wdLabel} · ${fmtDate(g.date, 'short')}${g.catchupLabel ? ` · ${g.catchupLabel}` : ''}</span>
+            </div>
+            <div class="wr-ex-list">
+              ${g.items.map((it) => {
+                const open = ui.exOpen.has(it.key);
+                const subText = it.base
+                  ? `${it.base.topLabel} → ${it.cur.topLabel}${it.baseSource.isFallback ? ` · vs. ${it.baseSource.sourceLabel}` : ''}`
+                  : `${it.cur.topLabel} · ${plural(it.cur.setCount, 'Satz', 'Sätze')}`;
+                return html`
+                  <div class="${cls('wr-ex', open && 'is-open')}" data-key="${it.key}">
+                    <button type="button" class="wr-ex-head" data-act="wr-toggle" data-wr-key="${it.key}" aria-expanded="${open ? 'true' : 'false'}">
+                      <span class="wr-ex-main">
+                        <span class="wr-ex-title-row">
+                          <span class="wr-ex-name">${it.exerciseName}</span>
+                          ${it.isWeightPR ? html`<span class="pr-badge">${icon('trophy')}Bestlast</span>` : ''}
+                        </span>
+                        <span class="wr-ex-sub num">${subText}</span>
+                      </span>
+                      <span class="wr-ex-end">
+                        <span class="${cls('wr-badge num', `is-${it.status}`)}">
+                          ${it.status === 'up' ? icon('arrow-up') : it.status === 'down' ? icon('arrow-down') : ''}${it.badge}
+                        </span>
+                        ${icon('chevron-down', 'wr-chevron')}
+                      </span>
+                    </button>
+                    <div class="wr-ex-body-wrap" ${open ? '' : raw('inert')}>
+                      <div class="wr-ex-body">
+                        <p class="wr-ex-mach">${it.machineName} · ${unitLabel(it.unit)}</p>
+                        <div class="wr-ex-block">
+                          <span class="wr-ex-lbl">KW ${review.targetWeek} (${fmtVolValue(it.cur.totalVolume, it.unit)})</span>
+                          <div class="pills">${it.cur.sets.map((s) => setPill(s, it.unit))}</div>
+                        </div>
+                        ${it.base ? html`
+                          <div class="wr-ex-block">
+                            <span class="wr-ex-lbl">Vergleich: ${it.baseSource.sourceLabel}${it.baseSource.sourceDate ? ` (${fmtDate(it.baseSource.sourceDate, 'short')})` : ''} · ${fmtVolValue(it.base.totalVolume, it.unit)}</span>
+                            ${it.base.sets.length
+                              ? html`<div class="pills">${it.base.sets.map((s) => setPill(s, it.unit))}</div>`
+                              : html`<p class="wr-ex-avg num">Schnitt über ${it.baseSource.sampleWeeks} aktive Wochen: Ø ${fmtNum(it.base.setCount, 1)} Sätze · Ø ${fmtNum(it.base.totalEffReps, 1)} Wdh. gesamt</p>`}
+                          </div>
+                          ${it.cmp ? html`
+                            <p class="wr-ex-voldelta num">
+                              Volumen-Unterschied:
+                              <b class="${it.cmp.volDiff > 0 ? 'delta-up' : it.cmp.volDiff < 0 ? 'delta-down' : ''}">
+                                ${fmtSigned(it.cmp.volDiff, 0, it.unit === 'pin' ? '' : ' kg')} (${fmtSigned(it.cmp.volPct, 1, ' %')})
+                              </b>
+                            </p>` : ''}` : ''}
+                        <button type="button" class="text-btn wr-ex-link" data-act="wr-open-ex" data-ex="${it.exerciseId}" data-mach="${it.machineId}">
+                          ${icon('chart')}Übungsverlauf öffnen
+                        </button>
+                      </div>
+                    </div>
+                  </div>`;
+              })}
+            </div>
+          </div>`) : html`<p class="hint" style="padding:12px 0">Keine Übungen in diesem Filter.</p>`}
+
+        <div class="wr-info">${infoNote('wr-logic', 'Jede Übung wird an demselben Gerät anhand von echtem Gewicht, Wiederholungen (inkl. Partials) und Volumen verglichen. Nachgeholte Einheiten werden automatisch ihrem geplanten Split zugeordnet.', 'So vergleicht der Wochenstand')}</div>
+      </div>
+    </section>`;
+
+  return html`${controlsCard}${heroCard}${planCard}${musclesCard}${exCard}`;
+}
+
+Actions['prog-view'] = (el) => {
+  const v = el.dataset.v === 'exercise' ? 'exercise' : 'week';
+  if (S.ui.prog.view === v) return;
+  S.ui.prog.view = v;
+  haptic();
+  renderView('stats');
+};
+Actions['wr-shift'] = (el) => {
+  const dir = Number(el.dataset.dir) || 0;
+  const curMon = mondayOf(todayIso());
+  const base = S.ui.prog.weekMonday || curMon;
+  const next = addDays(base, 7 * dir);
+  if (next > curMon) return;
+  S.ui.prog.weekMonday = next === curMon ? null : next;
+  S.ui.prog.exOpen.clear();
+  haptic();
+  renderView('stats');
+};
+Actions['wr-today'] = () => {
+  S.ui.prog.weekMonday = null;
+  S.ui.prog.exOpen.clear();
+  haptic();
+  renderView('stats');
+};
+Changes['wr-week'] = (el) => {
+  const curMon = mondayOf(todayIso());
+  S.ui.prog.weekMonday = el.value === curMon ? null : el.value;
+  S.ui.prog.exOpen.clear();
+  renderView('stats');
+};
+Actions['wr-mode'] = (el) => {
+  const v = el.dataset.v;
+  if (!['prev', 'avg4', 'week'].includes(v) || S.ui.prog.compareMode === v) return;
+  S.ui.prog.compareMode = v;
+  haptic();
+  renderView('stats');
+};
+Changes['wr-compare-week'] = (el) => {
+  S.ui.prog.compareMonday = el.value || null;
+  renderView('stats');
+};
+Actions['wr-filter'] = (el) => {
+  S.ui.prog.exFilter = el.dataset.v || 'all';
+  haptic();
+  renderView('stats');
+};
+Actions['wr-toggle'] = (el) => {
+  const key = el.dataset.wrKey;
+  if (!key) return;
+  if (S.ui.prog.exOpen.has(key)) S.ui.prog.exOpen.delete(key);
+  else S.ui.prog.exOpen.add(key);
+  haptic();
+  renderView('stats');
+};
+Actions['wr-open-ex'] = (el) => {
+  const exId = el.dataset.ex;
+  const machId = el.dataset.mach;
+  if (!exId) return;
+  S.ui.prog.view = 'exercise';
+  S.ui.prog.exerciseId = exId;
+  S.ui.prog.filter = machId || 'AUTO';
+  S.ui.prog.listLimit = PROGRESS_PAGE;
+  haptic();
+  renderView('stats');
+  window.scrollTo(0, 0);
+};
 
 /* ==========================================================================
 /* ==========================================================================
@@ -6136,6 +6540,10 @@ async function startImport(text) {
   S.ui.planOpen.clear();
   S.ui.libOpen.clear();
   S.ui.prog.exerciseId = null;
+  S.ui.prog.weekMonday = null;
+  S.ui.prog.compareMonday = null;
+  S.ui.prog.exFilter = 'all';
+  S.ui.prog.exOpen.clear();
   S.ui.nutri.open.clear();
   Sheets.closeAll();
   switchTab('workout');
@@ -6351,6 +6759,10 @@ Actions['factory-reset'] = async () => {
   S.ui.planOpen.clear();
   S.ui.libOpen.clear();
   S.ui.prog.exerciseId = null;
+  S.ui.prog.weekMonday = null;
+  S.ui.prog.compareMonday = null;
+  S.ui.prog.exFilter = 'all';
+  S.ui.prog.exOpen.clear();
   switchTab('workout');
   toast('IRONLOG wurde zurückgesetzt');
 };
@@ -12464,7 +12876,7 @@ if (window.__IRONLOG_TEST__ && typeof window.__IRONLOG_TEST__ === 'object') {
     normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros, normCreatineList,
     DAILY_CREATINE_ID, defaultDailies, normDailyItem, normDailyList, normDailyLog, isDailyDue, nextDailyDue, upcomingDailyDates, dailyScheduleLabel, calcMealStreak, applyBackup,
     detectSetPR, computeMuscleHeatmap, hasSidedMeasures, draftSiblingSets, draftPrScope, prChipLabel, factoryReset, savedWorkSets,
-    fmtSetShort, offToPrefill
+    fmtSetShort, offToPrefill, computeWeekReview, listAvailableWeeks
   });
 } else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();

@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.4.1';
-export const APP_BUILD = '4.4.1-pulse';
+export const APP_VERSION = '4.5.0';
+export const APP_BUILD = '4.5.0-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,15 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.5.0',
+    date: '2026-12-11',
+    items: [
+      'Statistik › Fortschritt – neuer „Wochenstand“: Zeigt jederzeit den aktiven Wochenvergleich für Gewicht, Wiederholungen und Volumen (ohne e1RM) – umschaltbar zwischen Vorwoche, Ø 4 Wochen und jeder beliebigen Kalenderwoche (z. B. KW 16 vs. KW 50).',
+      'Nachhol-Erkennung: Wenn eine geplante Einheit verschoben oder später in der Woche nachgeholt wird (z. B. Montag-Push am Mittwoch), wird sie automatisch als „nachgeholt“ erkannt und sauber mit ihrem regulären Vorgänger verglichen.',
+      'Visueller Aufbau mit Wochen-Puls, Plan-Status, Muskelgruppen-Volumenbalken und aufklappbaren Übungsdetails.'
+    ]
+  },
   {
     v: '4.4.1',
     date: '2026-12-08',

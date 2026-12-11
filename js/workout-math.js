@@ -84,6 +84,49 @@ export function shortSplitName(name) {
   return (short || String(name || 'Training')).replace(/\s*\(Abgehakt\)\s*$/i, '');
 }
 
+export const WEEKDAY_WORDS = [
+  [1, ['montag', 'montags', 'monday'], ['mo', 'mon']],
+  [2, ['dienstag', 'dienstags', 'tuesday'], ['di', 'tue']],
+  [3, ['mittwoch', 'mittwochs', 'wednesday'], ['mi', 'wed']],
+  [4, ['donnerstag', 'donnerstags', 'thursday'], ['do', 'thu']],
+  [5, ['freitag', 'freitags', 'friday'], ['fr', 'fri']],
+  [6, ['samstag', 'samstags', 'sonnabend', 'saturday'], ['sa', 'sat']],
+  [7, ['sonntag', 'sonntags', 'sunday'], ['so', 'sun']]
+];
+export const WEEKDAY_CONNECTORS = new Set(['und', 'and', 'bis']);
+const LEGACY_SPLIT_WEEKDAYS = {
+  day_mon_push: [1], day_tue_pull: [2], day_wed_rest: [3],
+  day_thu_legs: [4], day_fri_shoulders_arms: [5], day_weekend_rest: [6, 7]
+};
+
+export function weekdaysInName(name) {
+  const found = new Set();
+  const segments = String(name || '').toLowerCase().split(/\s[–—-]\s|[:|()\[\]]/);
+  for (const seg of segments) {
+    const tokens = seg.split(/[^a-zäöüß]+/).filter(Boolean);
+    if (!tokens.length) continue;
+    const abbrevDays = [];
+    let onlyWeekdayTokens = true;
+    for (const t of tokens) {
+      const full = WEEKDAY_WORDS.find(([, names]) => names.includes(t));
+      if (full) { found.add(full[0]); continue; }
+      const abbr = WEEKDAY_WORDS.find(([, , abbrs]) => abbrs.includes(t));
+      if (abbr) { abbrevDays.push(abbr[0]); continue; }
+      if (!WEEKDAY_CONNECTORS.has(t)) onlyWeekdayTokens = false;
+    }
+    // Kürzel („Mo“, „Do“ …) zählen nur, wenn der Abschnitt ausschließlich aus
+    // Wochentagen besteht – sonst würde „so“ in normalem Text falsch treffen.
+    if (onlyWeekdayTokens) abbrevDays.forEach((d) => found.add(d));
+  }
+  return found;
+}
+
+export function splitWeekdays(split) {
+  const fromName = weekdaysInName(split && split.name);
+  if (fromName.size) return fromName;
+  return new Set(LEGACY_SPLIT_WEEKDAYS[split && split.id] || []);
+}
+
 /* ---------- PR-Erkennung, Symmetrie & Konsistenz-Telemetrie ---------------- */
 
 /**
