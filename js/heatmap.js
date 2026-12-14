@@ -56,6 +56,8 @@ export function computeMuscleHeatmap({ sessions, exercises, machines, volumeTarg
       id: m.id,
       name: m.name,
       sets: 0,
+      directSets: 0,
+      indirectSets: 0,
       target,
       tonnageKg: 0,
       lastDate: null,
@@ -75,9 +77,6 @@ export function computeMuscleHeatmap({ sessions, exercises, machines, volumeTarg
     for (const entry of sess.entries || []) {
       const ex = exMap.get(entry.exerciseId);
       const cat = (ex && ex.category) || 'Sonstiges';
-      const bucket = stats.get(cat);
-      if (!bucket) continue;
-
       const mach = machMap.get(entry.machineId);
       const unit = (mach && mach.unit) || entry.unit || 'kg';
       let entryWork = 0;
@@ -89,31 +88,73 @@ export function computeMuscleHeatmap({ sessions, exercises, machines, volumeTarg
       }
       if (!entryWork) continue;
 
-      bucket.sets += entryWork;
-      bucket.tonnageKg += entryKg;
-      if (!bucket.lastDate || sess.date > bucket.lastDate) bucket.lastDate = sess.date;
-
       const exName = (ex && ex.name) || entry.exerciseName || 'Übung';
-      bucket.exSets.set(exName, (bucket.exSets.get(exName) || 0) + entryWork);
+      const bucket = stats.get(cat);
+      if (bucket) {
+        bucket.sets += entryWork;
+        bucket.directSets += entryWork;
+        bucket.tonnageKg += entryKg;
+        if (!bucket.lastDate || sess.date > bucket.lastDate) bucket.lastDate = sess.date;
 
-      const sub = inferSubRegion(ex, cat);
-      if (sub in subSets) subSets[sub] += entryWork;
+        const prevEx = bucket.exSets.get(exName) || { total: 0, direct: 0, indirect: 0 };
+        prevEx.total += entryWork;
+        prevEx.direct += entryWork;
+        bucket.exSets.set(exName, prevEx);
+
+        const sub = inferSubRegion(ex, cat);
+        if (sub in subSets) subSets[sub] += entryWork;
+      }
+
+      if (ex && Array.isArray(ex.secondaryCategories)) {
+        const addHalf = entryWork * 0.5;
+        for (const secCat of ex.secondaryCategories) {
+          if (!secCat || secCat === cat) continue;
+          const secBucket = stats.get(secCat);
+          if (!secBucket) continue;
+          secBucket.sets += addHalf;
+          secBucket.indirectSets += addHalf;
+          if (!secBucket.lastDate || sess.date > secBucket.lastDate) secBucket.lastDate = sess.date;
+
+          const prevSecEx = secBucket.exSets.get(exName) || { total: 0, direct: 0, indirect: 0 };
+          prevSecEx.total += addHalf;
+          prevSecEx.indirect += addHalf;
+          secBucket.exSets.set(exName, prevSecEx);
+
+          if (secCat === 'Schultern') {
+            const subKey = cat === 'Brust' ? 'shoulders_front' : cat === 'Rücken' ? 'shoulders_back' : inferSubRegion({ category: 'Schultern', name: exName });
+            if (subKey in subSets) subSets[subKey] += addHalf;
+          } else if (secCat === 'Beine') {
+            const subKey = cat === 'Po' ? 'legs_back' : inferSubRegion({ category: 'Beine', name: exName });
+            if (subKey in subSets) subSets[subKey] += addHalf;
+          }
+        }
+      }
     }
   }
 
   const muscles = {};
   for (const [id, st] of stats.entries()) {
-    const pct = st.target > 0 ? Math.min(200, Math.round((st.sets / st.target) * 100)) : (st.sets > 0 ? 100 : 0);
-    const tier = tierFromRatio(st.sets, st.target);
+    const sets = Math.round(st.sets * 10) / 10;
+    const directSets = Math.round(st.directSets * 10) / 10;
+    const indirectSets = Math.round(st.indirectSets * 10) / 10;
+    const pct = st.target > 0 ? Math.min(200, Math.round((sets / st.target) * 100)) : (sets > 0 ? 100 : 0);
+    const tier = tierFromRatio(sets, st.target);
     const daysSince = st.lastDate ? Math.max(0, dayIndex(today) - dayIndex(st.lastDate)) : null;
     const topExercises = Array.from(st.exSets.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4)
-      .map(([name, sets]) => ({ name, sets }));
+      .map(([name, v]) => ({
+        name,
+        sets: Math.round(v.total * 10) / 10,
+        direct: Math.round(v.direct * 10) / 10,
+        indirect: Math.round(v.indirect * 10) / 10
+      }))
+      .sort((a, b) => b.sets - a.sets)
+      .slice(0, 4);
     muscles[id] = {
       id,
       name: st.name,
-      sets: st.sets,
+      sets,
+      directSets,
+      indirectSets,
       target: st.target,
       pct,
       tier,
@@ -238,7 +279,7 @@ export function renderHeatmapCard(data, { range = 'week', selectedId = 'Brust' }
             <button type="button" class="${cls('hm-chip', m.id === activeId && 'is-selected')}" data-act="hm-select" data-muscle="${m.id}">
               <i class="hm-chip-dot" style="background:${tierColors[ms.tier]}"></i>
               <span>${m.name}</span>
-              <span class="num">${ms.sets}</span>
+              <span class="num">${fmtNum(ms.sets, 1)}</span>
             </button>`;
         })}
       </div>
@@ -249,13 +290,13 @@ export function renderHeatmapCard(data, { range = 'week', selectedId = 'Brust' }
           <span class="badge badge--accent num">${cur.pct} % vom Ziel</span>
         </div>
         <div class="hm-detail-kpis num">
-          <div class="hm-kpi"><span>Arbeitssätze</span><b>${cur.sets} / ${cur.target}</b></div>
+          <div class="hm-kpi"><span>Arbeitssätze</span><b>${fmtNum(cur.sets, 1)} / ${cur.target}</b>${cur.indirectSets > 0 ? html`<small>${fmtNum(cur.directSets, 1)} direkt · +${fmtNum(cur.indirectSets, 1)} sek.</small>` : ''}</div>
           <div class="hm-kpi"><span>Tonnage</span><b>${cur.tonnageKg ? `${fmtNum(cur.tonnageKg, 0)} kg` : '–'}</b></div>
           <div class="hm-kpi"><span>Zuletzt</span><b>${recencyText}</b></div>
         </div>
         ${cur.topExercises.length
           ? html`<div class="hm-ex-list">${cur.topExercises.map((x) => html`
-              <div class="hm-ex-item"><span>${x.name}</span><b class="num">${plural(x.sets, 'Satz', 'Sätze')}</b></div>`)}</div>`
+              <div class="hm-ex-item"><span>${x.indirect > 0 ? `${x.name} (+${fmtNum(x.indirect, 1)} S. sek.)` : x.name}</span><b class="num">${fmtNum(x.sets, 1)} ${x.sets === 1 ? 'Satz' : 'Sätze'}</b></div>`)}</div>`
           : html`<p class="hint" style="margin:0">In diesem Zeitraum noch keine Arbeitssätze für ${cur.name}.</p>`}
       </div>
     </div>`;

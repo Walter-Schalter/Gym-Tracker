@@ -1783,4 +1783,77 @@ describe('Körpergewicht-Übungen (Integration, Backup & Wochenstand)', () => {
   });
 });
 
+describe('Sekundäre Muskelgruppen (Normalisierung, CRUD, Wochenvolumen & Backup)', () => {
+  test('normExercise, createExercise, updateExercise, Backup und weeklyVolume verarbeiten secondaryCategories sauber', async () => {
+    const app = await loadApp();
+    const snap = {
+      exercises: [...app.S.exercises],
+      machines: [...app.S.machines],
+      splits: [...app.S.splits],
+      sessions: [...app.S.sessions]
+    };
+    try {
+      if (!app.S.splits.length) {
+        app.S.splits = [app.normSplit({ id: 'day_mon_push', name: 'Push', order: 0, isRest: false, items: [] })];
+      }
+      // 1. normExercise filtert Duplikate, Primär-Kategorie und ungültige IDs; leeres Array entfällt komplett
+      const cleanEmpty = app.normExercise({ id: 'ex_a', name: 'Bankdrücken', category: 'Brust', secondaryCategories: ['Brust', 'Ungültig'] });
+      assert.equal('secondaryCategories' in cleanEmpty, false);
 
+      const cleanValid = app.normExercise({ id: 'ex_b', name: 'Schrägbank', category: 'Brust', secondaryCategories: ['Brust', 'Trizeps', 'Trizeps', 'Schultern', 'Sonstiges'] });
+      assert.deepEqual(Array.from(cleanValid.secondaryCategories), ['Trizeps', 'Schultern']);
+
+      // 2. createExercise & updateExercise aktualisieren und entfernen Überschneidungen bei Primär-Wechsel
+      const ex = app.createExercise({
+        name: 'Dips',
+        category: 'Brust',
+        secondaryCategories: ['Trizeps', 'Schultern', 'Brust']
+      });
+      assert.deepEqual(Array.from(ex.secondaryCategories), ['Trizeps', 'Schultern']);
+
+      app.updateExercise(ex.id, { name: 'Dips', category: 'Trizeps' });
+      assert.deepEqual(Array.from(app.Idx.ex(ex.id).secondaryCategories), ['Schultern']);
+
+      app.updateExercise(ex.id, { name: 'Dips', category: 'Trizeps', secondaryCategories: [] });
+      assert.equal('secondaryCategories' in app.Idx.ex(ex.id), false);
+
+      // 3. weeklyVolume zählt +0,5× je Sekundärmuskel, behält aber reale Sätze für total
+      app.updateExercise(ex.id, { name: 'Dips', category: 'Brust', secondaryCategories: ['Trizeps', 'Schultern'] });
+      const mach = app.Idx.machinesOf(ex.id)[0];
+      const today = app.todayIso();
+      app.S.sessions = [app.normSession({
+        id: 'sess_sec_vol',
+        date: today,
+        splitId: 'day_mon_push',
+        splitName: 'Push',
+        isRestDay: false,
+        entries: [{
+          exerciseId: ex.id,
+          machineId: mach.id,
+          sets: [
+            { weight: 20, reps: 10, type: 'normal', partials: 0, drops: [] },
+            { weight: 20, reps: 10, type: 'normal', partials: 0, drops: [] },
+            { weight: 20, reps: 10, type: 'normal', partials: 0, drops: [] }
+          ]
+        }]
+      })];
+      const vol = app.weeklyVolume();
+      assert.equal(vol.total, 3);
+      assert.equal(vol.rows.find((r) => r.id === 'Brust').count, 3);
+      assert.equal(vol.rows.find((r) => r.id === 'Trizeps').count, 1.5);
+      assert.equal(vol.rows.find((r) => r.id === 'Schultern').count, 1.5);
+
+      // 4. Backup-Roundtrip behält secondaryCategories verlustfrei
+      const parsed = app.parseBackup(JSON.stringify(app.buildBackupPayload()));
+      assert.equal(parsed.ok, true, parsed.error);
+      const bkEx = parsed.data.exercises.find((e) => e.id === ex.id);
+      assert.deepEqual(Array.from(bkEx.secondaryCategories), ['Trizeps', 'Schultern']);
+    } finally {
+      app.S.exercises = snap.exercises;
+      app.S.machines = snap.machines;
+      app.S.splits = snap.splits;
+      app.S.sessions = snap.sessions;
+      app.Idx.touch();
+    }
+  });
+});

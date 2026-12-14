@@ -654,4 +654,78 @@ describe('Körpergewicht-Übungen (Basis, Prozent, Kleidung & Gürtel)', () => {
   });
 });
 
+describe('Sekundäre Muskelgruppen (0,5× Fractional Sets)', () => {
+  test('computeMuscleHeatmap berechnet 0,5× Sätze, direkte/indirekte Trennung & Sub-Regionen', () => {
+    const exercises = [
+      { id: 'ex_incline', name: 'Schrägbankdrücken', category: 'Brust', secondaryCategories: ['Schultern', 'Trizeps'] },
+      { id: 'ex_pull', name: 'Klimmzüge', category: 'Rücken', secondaryCategories: ['Schultern', 'Bizeps'] },
+      { id: 'ex_hip', name: 'Hip Thrust', category: 'Po', secondaryCategories: ['Beine'] }
+    ];
+    const sessions = [{
+      id: 's1', date: '2026-12-10', isRestDay: false,
+      entries: [
+        { exerciseId: 'ex_incline', sets: [{ weight: 60, reps: 10, type: 'normal' }, { weight: 60, reps: 10, type: 'normal' }, { weight: 60, reps: 10, type: 'normal' }] },
+        { exerciseId: 'ex_pull', sets: [{ weight: 80, reps: 8, type: 'normal' }, { weight: 80, reps: 8, type: 'normal' }] },
+        { exerciseId: 'ex_hip', sets: [{ weight: 100, reps: 12, type: 'normal' }] }
+      ]
+    }];
 
+    const hm = computeMuscleHeatmap({ sessions, exercises, machines: [], volumeTargets: {}, today: '2026-12-11', range: 'week' });
+
+    assert.equal(hm.muscles.Brust.sets, 3);
+    assert.equal(hm.muscles.Brust.directSets, 3);
+    assert.equal(hm.muscles.Brust.indirectSets, 0);
+
+    // Schultern: 3*0,5 (Brust->shoulders_front) + 2*0,5 (Rücken->shoulders_back) = 2,5
+    assert.equal(hm.muscles.Schultern.sets, 2.5);
+    assert.equal(hm.muscles.Schultern.directSets, 0);
+    assert.equal(hm.muscles.Schultern.indirectSets, 2.5);
+    assert.equal(hm.subSets.shoulders_front, 1.5);
+    assert.equal(hm.subSets.shoulders_back, 1);
+
+    assert.equal(hm.muscles.Trizeps.sets, 1.5);
+    assert.equal(hm.muscles.Trizeps.topExercises[0].name, 'Schrägbankdrücken');
+    assert.equal(hm.muscles.Trizeps.topExercises[0].indirect, 1.5);
+
+    assert.equal(hm.muscles.Bizeps.sets, 1);
+    assert.equal(hm.muscles.Po.sets, 1);
+    assert.equal(hm.muscles.Beine.sets, 0.5);
+    assert.equal(hm.subSets.legs_back, 0.5);
+  });
+
+  test('computeWeekReview und buildRecapData zählen 0,5× pro Sekundärmuskel ohne Gesamt-Sätze aufzublähen', () => {
+    const exercises = [
+      { id: 'ex_bench', name: 'Bankdrücken', category: 'Brust', secondaryCategories: ['Trizeps', 'Schultern'] }
+    ];
+    const curSess = {
+      id: 'cur1', date: '2026-12-10', splitId: 'push', splitName: 'Push', isRestDay: false,
+      entries: [{ exerciseId: 'ex_bench', sets: [{ weight: 80, reps: 8, type: 'normal' }, { weight: 80, reps: 8, type: 'normal' }, { weight: 80, reps: 8, type: 'normal' }] }]
+    };
+    const prevSess = {
+      id: 'prev1', date: '2026-12-03', splitId: 'push', splitName: 'Push', isRestDay: false,
+      entries: [{ exerciseId: 'ex_bench', sets: [{ weight: 75, reps: 8, type: 'normal' }, { weight: 75, reps: 8, type: 'normal' }] }]
+    };
+
+    const rev = computeWeekReview({
+      sessions: [curSess, prevSess],
+      exercises,
+      machines: [],
+      splits: [{ id: 'push', name: 'Push', isRest: false, items: [{ exerciseId: 'ex_bench' }] }],
+      today: '2026-12-11',
+      compareMode: 'prev'
+    });
+    assert.equal(rev.totals.totalWeekSets, 3);
+    const tri = rev.muscleRows.find((r) => r.id === 'Trizeps');
+    assert.equal(tri.curSets, 1.5);
+    assert.equal(tri.baseSets, 1);
+    assert.equal(tri.delta, 0.5);
+
+    const recap = buildRecapData({ session: curSess, sessions: [curSess], exercises, machines: [] });
+    assert.equal(recap.sets, 3);
+    assert.deepEqual(recap.muscles, [
+      { name: 'Brust', sets: 3 },
+      { name: 'Trizeps', sets: 1.5 },
+      { name: 'Schultern', sets: 1.5 }
+    ]);
+  });
+});

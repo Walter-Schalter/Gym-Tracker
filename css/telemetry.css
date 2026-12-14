@@ -306,6 +306,7 @@
 }
 .hm-kpi span { display: block; font-size: 0.6875rem; color: var(--ink-3); font-weight: 600; letter-spacing: 0.04em; }
 .hm-kpi b { display: block; margin-top: 2px; font-size: 0.9375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hm-kpi small { display: block; margin-top: 2px; font-size: 0.6875rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .hm-ex-list {
   display: flex;
   flex-direction: column;

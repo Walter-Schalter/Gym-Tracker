@@ -687,15 +687,26 @@ export function computeWeekReview({
     }
   }
 
+  const addEntryMuscleSets = (map, entry) => {
+    const n = (entry.sets || []).filter(isWorkingSet).length;
+    if (!n) return;
+    const ex = exMap.get(entry.exerciseId);
+    const cat = (ex && ex.category) || 'Sonstiges';
+    map[cat] = (map[cat] || 0) + n;
+    if (ex && Array.isArray(ex.secondaryCategories)) {
+      for (const sec of ex.secondaryCategories) {
+        if (sec && sec !== cat && sec in map) map[sec] += n * 0.5;
+      }
+    }
+  };
+
   // Muskelgruppen-Volumen im Vergleich
   const curMuscleSets = Object.fromEntries(CATEGORIES.map((c) => [c.id, 0]));
   for (const sess of weekWorkouts) {
-    for (const e of sess.entries || []) {
-      const n = (e.sets || []).filter(isWorkingSet).length;
-      if (!n) continue;
-      const cat = catOf(e.exerciseId);
-      curMuscleSets[cat] = (curMuscleSets[cat] || 0) + n;
-    }
+    for (const e of sess.entries || []) addEntryMuscleSets(curMuscleSets, e);
+  }
+  for (const k of Object.keys(curMuscleSets)) {
+    curMuscleSets[k] = Math.round(curMuscleSets[k] * 10) / 10;
   }
 
   const baseMuscleSets = Object.fromEntries(CATEGORIES.map((c) => [c.id, 0]));
@@ -706,12 +717,7 @@ export function computeWeekReview({
     for (const sess of allWorkoutsAsc) {
       if (sess.date < from4 || sess.date > to4) continue;
       activeWeeks.add(mondayOf(sess.date));
-      for (const e of sess.entries || []) {
-        const n = (e.sets || []).filter(isWorkingSet).length;
-        if (!n) continue;
-        const cat = catOf(e.exerciseId);
-        baseMuscleSets[cat] = (baseMuscleSets[cat] || 0) + n;
-      }
+      for (const e of sess.entries || []) addEntryMuscleSets(baseMuscleSets, e);
     }
     const div = Math.max(1, activeWeeks.size);
     for (const k of Object.keys(baseMuscleSets)) {
@@ -722,12 +728,10 @@ export function computeWeekReview({
     const bTo = mode === 'week' ? effectiveCompareSunday : addDays(targetMonday, -1);
     for (const sess of allWorkoutsAsc) {
       if (sess.date < bFrom || sess.date > bTo) continue;
-      for (const e of sess.entries || []) {
-        const n = (e.sets || []).filter(isWorkingSet).length;
-        if (!n) continue;
-        const cat = catOf(e.exerciseId);
-        baseMuscleSets[cat] = (baseMuscleSets[cat] || 0) + n;
-      }
+      for (const e of sess.entries || []) addEntryMuscleSets(baseMuscleSets, e);
+    }
+    for (const k of Object.keys(baseMuscleSets)) {
+      baseMuscleSets[k] = Math.round(baseMuscleSets[k] * 10) / 10;
     }
   }
 

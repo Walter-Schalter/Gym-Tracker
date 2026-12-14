@@ -44,6 +44,11 @@ export function buildRecapData({ session, sessions, exercises, machines, kcal = 
     }
     if (entrySets > 0) {
       muscleSets.set(cat, (muscleSets.get(cat) || 0) + entrySets);
+      if (ex && Array.isArray(ex.secondaryCategories)) {
+        for (const sec of ex.secondaryCategories) {
+          if (sec && sec !== cat) muscleSets.set(sec, (muscleSets.get(sec) || 0) + entrySets * 0.5);
+        }
+      }
       topExercises.push({
         name,
         sets: entrySets,
@@ -58,7 +63,7 @@ export function buildRecapData({ session, sessions, exercises, machines, kcal = 
   const muscles = Array.from(muscleSets.entries())
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
-    .map(([name, sets]) => ({ name, sets }));
+    .map(([name, sets]) => ({ name, sets: Math.round(sets * 10) / 10 }));
 
   const prs = sessionPRs(sessions, session).map((p) => {
     const ex = exMap.get(p.exerciseId);
@@ -221,7 +226,7 @@ export function renderRecapCanvas(canvas, data, { style = 'oled', accent = '#3dd
       ctx.fill();
       ctx.fillStyle = '#f5f6f8';
       ctx.textAlign = 'right';
-      ctx.fillText(`${m.sets} ${m.sets === 1 ? 'Satz' : 'Sätze'}`, W - 80, cursorY + 24);
+      ctx.fillText(`${fmtNum(m.sets, 1)} ${m.sets === 1 ? 'Satz' : 'Sätze'}`, W - 80, cursorY + 24);
       ctx.textAlign = 'left';
       cursorY += 46;
     });

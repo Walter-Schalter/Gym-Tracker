@@ -185,13 +185,29 @@ function inferCategory(name) {
   return 'Sonstiges';
 }
 
+const TARGET_CATEGORY_IDS = TARGET_CATEGORIES.map((c) => c.id);
+
+function normSecondaryCategories(list, primaryCategory) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const id of list) {
+    const s = str(id).trim();
+    if (!s || s === primaryCategory || !TARGET_CATEGORY_IDS.includes(s) || out.includes(s)) continue;
+    out.push(s);
+  }
+  return out;
+}
+
 function normExercise(x) {
   if (!x || typeof x !== 'object' || !x.id) return null;
   const name = str(x.name).trim() || 'Übung';
   const category = CATEGORY_IDS.includes(x.category) ? x.category : inferCategory(name);
   const bw = readBwFields(x);
+  const sec = normSecondaryCategories(x.secondaryCategories, category);
   const out = { ...x, id: str(x.id), name, category };
   delete out.bodyweight; delete out.bwPct; delete out.bwClothingKg; delete out.bwBelt;
+  delete out.secondaryCategories;
+  if (sec.length) out.secondaryCategories = sec;
   if (bw && bw.enabled) {
     out.bodyweight = true;
     out.bwPct = bw.pct;
@@ -1620,24 +1636,37 @@ function getCategoryTarget(catId) {
   return DEFAULT_VOLUME_TARGETS[catId] ?? 8;
 }
 
-/** Arbeitssätze der laufenden Woche je Muskelgruppe. */
+/** Arbeitssätze der laufenden Woche je Muskelgruppe (Sekundärmuskeln zählen 0,5×; Gesamt-Ring zählt nur reale Sätze). */
 function weeklyVolume() {
   const { monday, sunday, week } = currentWeek();
   const counts = Object.fromEntries(CATEGORY_IDS.map((c) => [c, 0]));
+  let realTotal = 0;
   for (const sess of S.sessions) {
     if (sess.date < monday || sess.date > sunday) continue;
     for (const entry of sess.entries) {
       const n = entry.sets.filter(isWorkingSet).length;
       if (!n) continue;
-      const cat = categoryOf(entry.exerciseId);
+      realTotal += n;
+      const ex = Idx.ex(entry.exerciseId);
+      const cat = (ex && ex.category) || 'Sonstiges';
       counts[cat] = (counts[cat] || 0) + n;
+      if (ex && Array.isArray(ex.secondaryCategories)) {
+        for (const sec of ex.secondaryCategories) {
+          if (sec && sec !== cat && sec in counts) counts[sec] += n * 0.5;
+        }
+      }
     }
   }
-  const rows = TARGET_CATEGORIES.map((c) => ({ id: c.id, name: c.name, count: counts[c.id] || 0, target: getCategoryTarget(c.id) }));
-  const other = counts.Sonstiges || 0;
+  const rows = TARGET_CATEGORIES.map((c) => ({
+    id: c.id,
+    name: c.name,
+    count: Math.round((counts[c.id] || 0) * 10) / 10,
+    target: getCategoryTarget(c.id)
+  }));
+  const other = Math.round((counts.Sonstiges || 0) * 10) / 10;
   return {
     monday, sunday, week, rows, other,
-    total: rows.reduce((a, r) => a + r.count, 0) + other,
+    total: realTotal,
     totalTarget: rows.reduce((a, r) => a + r.target, 0)
   };
 }
@@ -1803,8 +1832,11 @@ function applyBwToMachine(m, { bodyweight, bwPct, bwClothingKg, bwBelt }) {
   m.bwBelt = next.belt;
 }
 
-function createExercise({ name, category, machineName: mName, unit, bodyweight, bwPct, bwClothingKg, bwBelt }) {
-  const ex = { id: uid('ex'), name: name.trim(), category: CATEGORY_IDS.includes(category) ? category : 'Sonstiges' };
+function createExercise({ name, category, machineName: mName, unit, bodyweight, bwPct, bwClothingKg, bwBelt, secondaryCategories }) {
+  const cat = CATEGORY_IDS.includes(category) ? category : 'Sonstiges';
+  const ex = { id: uid('ex'), name: name.trim(), category: cat };
+  const sec = normSecondaryCategories(secondaryCategories, cat);
+  if (sec.length) ex.secondaryCategories = sec;
   const machUnit = unit === 'pin' ? 'pin' : 'kg';
   if (machUnit !== 'pin' && bodyweight) {
     applyBwToExercise(ex, { bodyweight: true, bwPct, bwClothingKg, bwBelt });
@@ -1817,11 +1849,15 @@ function createExercise({ name, category, machineName: mName, unit, bodyweight, 
   return ex;
 }
 
-function updateExercise(exerciseId, { name, category, bodyweight, bwPct, bwClothingKg, bwBelt }) {
+function updateExercise(exerciseId, { name, category, bodyweight, bwPct, bwClothingKg, bwBelt, secondaryCategories }) {
   const ex = Idx.ex(exerciseId);
   if (!ex) return;
+  const cat = CATEGORY_IDS.includes(category) ? category : 'Sonstiges';
   ex.name = name.trim();
-  ex.category = CATEGORY_IDS.includes(category) ? category : 'Sonstiges';
+  ex.category = cat;
+  const sec = normSecondaryCategories(Array.isArray(secondaryCategories) ? secondaryCategories : ex.secondaryCategories, cat);
+  if (sec.length) ex.secondaryCategories = sec;
+  else delete ex.secondaryCategories;
   if (typeof bodyweight === 'boolean') {
     applyBwToExercise(ex, { bodyweight, bwPct, bwClothingKg, bwBelt });
   }
@@ -3242,7 +3278,51 @@ function bwFormBlock(cfg, { hasUnit = false } = {}) {
   };
 }
 
+function secondaryCatFormBlock(initialCats = [], initialPrimary = 'Brust') {
+  const selected = new Set(normSecondaryCategories(initialCats, initialPrimary));
+  return {
+    field: {
+      name: 'secondaryCategories',
+      type: 'custom',
+      render() {
+        return html`
+          <div class="field">
+            <span class="field-label">Sekundäre Muskelgruppen (0,5×)</span>
+            <div class="sec-chips" role="group" aria-label="Sekundäre Muskelgruppen">
+              ${TARGET_CATEGORIES.map((c) => {
+                const isPrim = c.id === initialPrimary;
+                const checked = !isPrim && selected.has(c.id);
+                return html`
+                  <label class="sec-chip">
+                    <input type="checkbox" name="secondaryCategories" value="${c.id}" ${checked ? raw('checked') : ''} ${isPrim ? raw('disabled') : ''}>
+                    <span>${c.name}</span>
+                  </label>`;
+              })}
+            </div>
+            <p class="field-hint">Optional · zählt mit 0,5 Arbeitssätzen pro Satz für Volumen &amp; Heatmap.</p>
+          </div>`;
+      },
+      read(form, values) {
+        values.secondaryCategories = [...form.querySelectorAll('input[name="secondaryCategories"]:checked:not(:disabled)')].map((el) => el.value);
+      }
+    },
+    mount(form) {
+      const catSel = form.elements.category;
+      const syncPrimary = () => {
+        const prim = catSel ? catSel.value : initialPrimary;
+        for (const cb of form.querySelectorAll('input[name="secondaryCategories"]')) {
+          if (cb.value === prim) { cb.checked = false; cb.disabled = true; }
+          else cb.disabled = false;
+        }
+      };
+      if (catSel) catSel.addEventListener('change', syncPrimary);
+      syncPrimary();
+    }
+  };
+}
+
 async function openCreateExercise() {
+  const sec = secondaryCatFormBlock([], 'Brust');
   const bw = bwFormBlock({ enabled: false, pct: DEFAULT_BW_PCT, clothingKg: DEFAULT_BW_CLOTHING_KG, belt: false }, { hasUnit: true });
   const values = await formSheet({
     title: 'Neue Übung',
@@ -3250,12 +3330,13 @@ async function openCreateExercise() {
     fields: [
       { name: 'name', label: 'Name der Übung', placeholder: 'z. B. Schrägbankdrücken', required: true, autofocus: true },
       { name: 'category', label: 'Muskelgruppe', type: 'select', options: CATEGORY_OPTIONS, value: 'Brust' },
+      sec.field,
       { name: 'machineName', label: 'Erstes Gerät', value: 'Standard-Gerät', hint: 'Weitere Geräte kannst du später ergänzen.' },
       { name: 'unit', label: 'Einheit', type: 'choice', options: UNIT_OPTIONS, value: 'kg' },
       bw.field
     ],
     validate: bw.validate,
-    onMount: bw.mount
+    onMount(form) { sec.mount(form); bw.mount(form); }
   });
   if (!values) return null;
   const ex = createExercise(values);
@@ -3267,17 +3348,20 @@ async function openCreateExercise() {
 async function openEditExercise(exerciseId) {
   const ex = Idx.ex(exerciseId);
   if (!ex) return;
+  const primary = ex.category || inferCategory(ex.name);
+  const sec = secondaryCatFormBlock(ex.secondaryCategories || [], primary);
   const bw = bwFormBlock(readBwFields(ex) || { enabled: false, pct: DEFAULT_BW_PCT, clothingKg: DEFAULT_BW_CLOTHING_KG, belt: false }, { hasUnit: false });
   const values = await formSheet({
     title: 'Übung bearbeiten',
     submitLabel: 'Speichern',
     fields: [
       { name: 'name', label: 'Name der Übung', value: ex.name, required: true },
-      { name: 'category', label: 'Muskelgruppe', type: 'select', options: CATEGORY_OPTIONS, value: ex.category || inferCategory(ex.name) },
+      { name: 'category', label: 'Muskelgruppe', type: 'select', options: CATEGORY_OPTIONS, value: primary },
+      sec.field,
       bw.field
     ],
     validate: bw.validate,
-    onMount: bw.mount
+    onMount(form) { sec.mount(form); bw.mount(form); }
   });
   if (!values) return false;
   updateExercise(exerciseId, values);
@@ -4695,12 +4779,13 @@ function overviewMarkup() {
   const meters = vol.rows.map((r) => {
     const pct = r.target > 0 ? clamp(r.count / r.target, 0, 1) : (r.count > 0 ? 1 : 0);
     const reached = r.target > 0 && r.count >= r.target;
+    const countLabel = fmtNum(r.count, 1);
     return html`
       <button type="button" class="${cls('meter', r.count === 0 && 'is-empty')}" data-act="volume-targets" data-cat="${r.id}"
-              aria-label="${r.name}: ${r.count} von ${r.target} Arbeitssätzen${reached ? ', Wochenziel erreicht' : ''}. Tippen, um das Ziel zu ändern">
+              aria-label="${r.name}: ${countLabel} von ${r.target} Arbeitssätzen${reached ? ', Wochenziel erreicht' : ''}. Tippen, um das Ziel zu ändern">
         <span class="meter-top">
           <span class="meter-name">${r.name}</span>
-          <span class="meter-val num">${reached ? icon('check') : ''}${r.count}<i>/${r.target}</i></span>
+          <span class="meter-val num">${reached ? icon('check') : ''}${countLabel}<i>/${r.target}</i></span>
         </span>
         <span class="meter-track"><i style="transform:scaleX(${pct.toFixed(3)})"></i></span>
       </button>`;
@@ -6356,12 +6441,13 @@ function libraryMarkup() {
 function libExercise(ex) {
   const open = S.ui.libOpen.has(ex.id);
   const machines = Idx.machinesOf(ex.id);
+  const secLabel = ex.secondaryCategories && ex.secondaryCategories.length ? ` · +0,5× ${ex.secondaryCategories.join(', ')}` : '';
   return html`
     <div class="${cls('lib-ex', open && 'is-open')}" data-key="${ex.id}">
       <button type="button" class="row" data-act="lib-toggle" data-id="${ex.id}" aria-expanded="${open ? 'true' : 'false'}">
         <span class="row-text">
           <span class="row-title">${ex.name}</span>
-          <span class="row-sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${plural(machines.length, 'Gerät', 'Geräte')} · ${machines.map((m) => m.name).join(', ')}</span>
+          <span class="row-sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${plural(machines.length, 'Gerät', 'Geräte')} · ${machines.map((m) => m.name).join(', ')}${secLabel}</span>
         </span>
         <span class="row-end">${icon('chevron-down', 'log-chevron')}</span>
       </button>
@@ -13458,7 +13544,8 @@ if (window.__IRONLOG_TEST__ && typeof window.__IRONLOG_TEST__ === 'object') {
     fmtSetShort, offToPrefill, computeWeekReview, listAvailableWeeks,
     normExercise, normMachine, DEFAULT_BW_PCT, DEFAULT_BW_CLOTHING_KG, BW_BELT_KG,
     readBwFields, resolveBwConfig, calcBodyweightBase, calcBodyweightTotal, entryBwState,
-    createExercise, updateExercise, createMachine, updateMachine, completeSet, draftFromSession, cleanDraftSet
+    createExercise, updateExercise, createMachine, updateMachine, completeSet, draftFromSession, cleanDraftSet,
+    weeklyVolume
   });
 } else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();
