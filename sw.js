@@ -1,4 +1,4 @@
-/* IRONLOG · Service Worker · Build 4.6.0-pulse
+/* IRONLOG · Service Worker · Build 4.7.0-pulse
    ----------------------------------------------------------------------------
    Aufgabe: Die App startet auch ohne Netz (Studio-Keller) und aktualisiert
    sich selbst, sobald eine neue index.html auf dem Server liegt.
@@ -26,7 +26,7 @@
    ---------------------------------------------------------------------------- */
 'use strict';
 
-const BUILD = '4.6.0-pulse';
+const BUILD = '4.7.0-pulse';
 const SW_MARK = 'IRONLOG · Service Worker';
 const SCOPE = self.registration.scope;                       // z. B. https://name.github.io/gym/
 const CACHE = 'ironlog-app:' + new URL(SCOPE).pathname;      // je Installationsort ein eigener Cache
@@ -55,7 +55,8 @@ const ASSETS = [
   'js/charts.js',
   'js/heatmap.js',
   'js/recap.js',
-  'js/macro-matcher.js',
+  'js/meal-templates.js',
+  'js/nutri-paste.js',
   'js/ui-motion.js',
   'js/app.js'
 ].map((path) => new URL(path, SCOPE).href);

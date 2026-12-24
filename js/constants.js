@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.6.0';
-export const APP_BUILD = '4.6.0-pulse';
+export const APP_VERSION = '4.7.0';
+export const APP_BUILD = '4.7.0-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,14 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.7.0',
+    date: '2026-12-24',
+    items: [
+      'Ernährung › Tracking – neuer „Import“ neben „Daily“: Nährwerte aus der Zwischenablage oder als Text einfügen, kurz prüfen, speichern. Erkennt Text mit Bezeichnungen (z. B. „Kalorien: 1250“) und die Kurzform „1250, 110, 45, 55, 8“ (Kalorien, Kohlenhydrate, Eiweiß, Fett, Ballaststoffe).',
+      'Der Restbudget-Matcher wurde dafür entfernt.'
+    ]
+  },
   {
     v: '4.6.0',
     date: '2026-12-11',

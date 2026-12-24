@@ -2,6 +2,10 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.7.0 – 24.12.2026
+- **Ernährung › Tracking – „Import“ neben „Daily“:** Nährwerte aus der Zwischenablage oder als Text einfügen, in der Vorschau prüfen und speichern. Erkennt Text mit Bezeichnungen (ein- oder mehrzeilig, optional mit Name) und die Kurzform `1250, 110, 45, 55, 8` (Kalorien, Kohlenhydrate, Eiweiß, Fett, Ballaststoffe).
+- **Entfernt:** Restbudget-Matcher.
+
 ## 4.6.0 – 11.12.2026
 - **Körpergewicht automatisch mitrechnen (Klimmzüge, Dips, Push-Ups):** An jeder Übung und jedem Gerät (auch nachträglich beim Bearbeiten) lässt sich „Körpergewicht mitrechnen“ aktivieren – mit frei eintragbarem Prozent-Anteil (Standard 100 %), Kleidungs-Zuschlag (Standard 1,5 kg) und optionalem Gürtel (+1 kg).
 - **Alle 3 Werte im Training auf einen Blick:** Du tippst nur noch dein Zusatzgewicht (`+ kg`) ein; Basis (vom Gewicht am Trainingstag aus *Körper*), Zusatz und Gesamtgewicht werden direkt am Satz angezeigt und sauber für Volumen, Bestwerte & Wochenstand gerechnet.

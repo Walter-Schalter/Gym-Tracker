@@ -2,7 +2,7 @@
  * IRONLOG 4.0.1 – Modul- & Feature-Tests (ESM nativ in Node)
  * Prüft: Service-Worker-Vollständigkeit, Kein-Satzpausen-Timer-Regel,
  * Live-PR-Erkennung, Symmetrie & Konsistenz, Muskel-Heatmap, Recap-Daten,
- * Mahlzeiten-Vorlagen & Makro-Matcher.
+ * Mahlzeiten-Vorlagen & Nährwert-Import aus Text.
  */
 process.env.TZ = 'Europe/Berlin';
 
@@ -30,7 +30,8 @@ import {
 } from '../js/workout-math.js';
 import { computeMuscleHeatmap, renderHeatmapSvg, inferSubRegion } from '../js/heatmap.js';
 import { buildRecapData, recapAccent } from '../js/recap.js';
-import { normTemplateList, templateTotals, matchRemainingMacros } from '../js/macro-matcher.js';
+import { normTemplateList, templateTotals } from '../js/meal-templates.js';
+import { parseNutriText } from '../js/nutri-paste.js';
 import { computeWeekReview, compareExercisePerf, summarizeExerciseSets, listAvailableWeeks } from '../js/week-review.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -56,8 +57,8 @@ describe('PWA Offline & Architektur-Integrität', () => {
 
     assert.ok(sw.includes(`const BUILD = '${APP_BUILD}'`));
     assert.ok(html.includes(`<meta name="ironlog-build" content="${APP_BUILD}">`));
-    assert.equal(APP_VERSION, '4.6.0');
-    assert.equal(APP_BUILD, '4.6.0-pulse');
+    assert.equal(APP_VERSION, '4.7.0');
+    assert.equal(APP_BUILD, '4.7.0-pulse');
   });
 
   test('Leitplanke: Kein Satzpausen- / Rest-Timer eingebaut', () => {
@@ -244,7 +245,7 @@ describe('Muskel-Heatmap & Recap', () => {
   });
 });
 
-describe('Mahlzeiten-Vorlagen & Restbudget-Makro-Matcher', () => {
+describe('Mahlzeiten-Vorlagen', () => {
   test('Vorlagen-Normalisierung und Nährwert-Summierung', () => {
     const list = normTemplateList([
       {
@@ -274,18 +275,54 @@ describe('Mahlzeiten-Vorlagen & Restbudget-Makro-Matcher', () => {
     assert.equal(tot.kcal, 700 + 120 + 94.5);
     assert.equal(tot.protein, 35 + 6 + 16.5);
   });
+});
 
-  test('Restbudget-Matcher liefert passende Einzel- und Kombi-Vorschläge', () => {
-    const foods = [
-      { id: 'f1', name: 'Magerquark', per100: { kcal: 67, protein: 12, carbs: 4, fat: 0.3 } },
-      { id: 'f2', name: 'Haferflocken', per100: { kcal: 370, protein: 13.5, carbs: 58, fat: 7 } },
-      { id: 'f3', name: 'Hähnchenbrust', per100: { kcal: 110, protein: 23, carbs: 0, fat: 1.5 } }
-    ];
-    const matches = matchRemainingMacros({ remainingKcal: 420, remainingProtein: 45, foods, maxResults: 5 });
-    assert.ok(matches.length >= 2);
-    assert.ok(matches.every((m) => m.kcal <= 420 * 1.12));
-    assert.ok(matches.some((m) => m.kind === 'combo' || m.kind === 'single'));
-    assert.deepEqual(matchRemainingMacros({ remainingKcal: 10, remainingProtein: 1, foods }), []);
+describe('Nährwert-Import aus Text', () => {
+  const V = (kcal, carbs, protein, fat, fiber) => ({ kcal, carbs, protein, fat, fiber });
+  const full = V(1250, 110, 45, 55, 8);
+  const cases = [
+    // Label-Format
+    ['Weihnachtsessen\nKalorien: 1250\nKohlenhydrate: 110\nEiweiß: 45\nFett: 55\nBallaststoffe: 8', 'Weihnachtsessen', full],
+    ['Kalorien: 1250 kcal, Kohlenhydrate: 110 g, Eiweiß: 45 g, Fett: 55 g, Ballaststoffe: 8 g', '', full],
+    ['Kalorien 1250 KH 110 Eiweiss 45 Fett 55 Ballaststoffe 8', '', full],
+    ['1250 kcal, 110g Carbs, 45g Protein, 55g Fat, 8g Fiber', '', full],
+    ['1250 kcal 110 g KH 45 g Eiweiß 55 g Fett 8 g Ballaststoffe', '', full],
+    ['1250 kcal,110 g KH,45 g Eiweiß,55 g Fett,8 g Ballaststoffe', '', full],
+    ['Döner 650 kcal | KH: 60,5 g | Protein: 35.2 g | Fett: 28', 'Döner', { kcal: 650, carbs: 60.5, protein: 35.2, fat: 28 }],
+    ['**Lasagne**\r\n- **Kalorien:** 1.250 kcal\r\n- **KH:** 110 g', 'Lasagne', { kcal: 1250, carbs: 110 }],
+    ['Kalorien\n1250\nKohlenhydrate\n110\nEiweiß\n45\nFett\n55\nBallaststoffe\n8', '', full],
+    ['| Kalorien | 1250 kcal |\n| Fett | 55 g |', '', { kcal: 1250, fat: 55 }],
+    ['2 Döner\nKalorien 1300\nFett 60', '2 Döner', { kcal: 1300, fat: 60 }],
+    ['Protein-Shake\nKalorien: 250\nEiweiß: 30', 'Protein-Shake', { kcal: 250, protein: 30 }],
+    ['Fett: 55 g, davon gesättigte Fettsäuren: 20 g\nEiweiß: 45', '', { fat: 55, protein: 45 }],
+    ['Nährwerte pro 100 g\nBrennwert: 1046 kJ / 250 kcal\nEiweiß: 12 g', '', { kcal: 250, protein: 12 }],
+    ['Kalorien: -\nKohlenhydrate: 110\nEiweiß: 45', '', { carbs: 110, protein: 45 }],
+    ['Eiweiß'.normalize('NFD') + ': 45\nKalorien: 300', '', { kcal: 300, protein: 45 }],
+    // Kopfzeile, Werte darunter
+    ['Kalorien, Kohlenhydrate, Eiweiß, Fett, Ballaststoffe\n1250, 110, 45, 55, 8', '', full],
+    ['Suppe\nEiweiß | Fett | Kalorien\n45 | 55 | 1250', 'Suppe', { protein: 45, fat: 55, kcal: 1250 }],
+    // Kompakt-Format
+    ['1250, 110, 45, 55, 8', '', full],
+    ['1250,110,45,55,8', '', full],
+    ['1250;110;45;55;8', '', full],
+    ['1250\t110\t45\t55\t8', '', full],
+    ['1250 110 45 55 8', '', full],
+    ['1250\n110\n45\n55\n8', '', full],
+    ['1.250; 110,5; 45,2; 55; 8', '', V(1250, 110.5, 45.2, 55, 8)],
+    ['1250 kcal, 110 g, 45 g, 55 g, 8 g', '', full],
+    ['Weihnachtsessen: 1250, 110, 45, 55, 8', 'Weihnachtsessen', full],
+    ['Weihnachtsessen\n1250, 110, 45, 55, 8', 'Weihnachtsessen', full],
+    ['Protein Pancakes 650, 60, 45', 'Protein Pancakes', { kcal: 650, carbs: 60, protein: 45 }],
+    ['1250, 110', '', { kcal: 1250, carbs: 110 }]
+  ];
+  for (const [text, name, vals] of cases) {
+    test(JSON.stringify(text), () => assert.deepEqual(parseNutriText(text), { name, vals }));
+  }
+
+  test('Ohne verwertbare Zahlen kommt null statt eines leeren Eintrags', () => {
+    for (const t of ['', '  \n', null, 'Hallo Welt', 'Kalorien: viele', '0, 0, 0', '24.12.2026', 'Treffen um 19:30', '0391 1234567', '1, 2, 3, 4, 5, 6', 'https://example.com/a?b=12', 'constructor 5 toString']) {
+      assert.equal(parseNutriText(t), null, String(t));
+    }
   });
 });
 

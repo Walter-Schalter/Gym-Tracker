@@ -609,8 +609,10 @@ await check('Kontrast im gerenderten DOM: alle Bereiche in allen 9 Farbschemata 
   await putMeta(p, [['nutriFoods', [{ id: 'f1', name: 'Magerquark', per100: { kcal: 67, protein: 12, carbs: 4, fat: 0.3 } }]], ['nutriGoals', [{ from: '2026-01-01', kcal: 2400, protein: 160 }]]]);
   await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
   await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(300);
-  await p.click('[data-act="nutri-matcher"]'); await p.waitForTimeout(300);
-  await top(p).locator('[data-match-idx="0"]').click(); await p.waitForTimeout(300);
+  await p.click('[data-act="nutri-paste"]'); await p.waitForTimeout(300);
+  await top(p).locator('#np-text').fill('Quark: 134, 8, 24, 1, 0');
+  await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(400);
+  await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(300);
   for (let i = 0; i < 4 && await p.locator('#sheet-root .layer.is-open').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
   await p.click('.tab[data-tab="workout"]'); await p.waitForTimeout(250);
   await trainingDay(p);
@@ -1188,7 +1190,7 @@ await check('Scanner: Kamera geht aus, auch wenn er beim Umschalten auf die iPho
   }
 });
 
-await check('IRONLOG 4.0: Muskel-Heatmap, Scheibenrechner, Recap-Studio, Daily & Matcher', async (p) => {
+await check('IRONLOG 4.0: Muskel-Heatmap, Scheibenrechner, Recap-Studio', async (p) => {
   await open(p);
   await putMeta(p, [
     ['seenChangelogV2', true],
@@ -1222,14 +1224,63 @@ await check('IRONLOG 4.0: Muskel-Heatmap, Scheibenrechner, Recap-Studio, Daily &
   await p.locator('.hm-chip[data-muscle="Rücken"]').click(); await p.waitForTimeout(200);
   assert.match(await p.locator('.hm-detail-head h3').innerText(), /Rücken/);
 
-  // 3) Ernährung: Restbudget-Matcher
-  await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(250);
-  await p.locator('[data-act="nutri-matcher"]').click(); await p.waitForTimeout(300);
-  assert.ok(await top(p).locator('.matcher-card').count() >= 1);
-  await top(p).locator('[data-match-idx="0"]').click(); await p.waitForTimeout(300);
-  assert.ok(await p.locator('.nrow').count() >= 1);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
 });
+
+for (const width of [320, 390, 440]) {
+  await check(`Ernährung ${width}: Nährwert-Import aus Zwischenablage und Textfeld, Vorschau, Summen, gewählter Tag`, async (p, ctx) => {
+    await open(p);
+    await putMeta(p, [['seenChangelogV2', true]]);
+    await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+    await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(250);
+    assert.deepEqual(await p.locator('.npower-btn').evaluateAll((els) => els.map((e) => e.textContent.trim().split(/\s/)[0])), ['Daily', 'Import']);
+    const vals = () => top(p).locator('[data-n-input="val"]').evaluateAll((els) => els.map((e) => e.value));
+
+    // Zwischenablage blockiert → Hinweis, Textfeld bleibt nutzbar
+    await p.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: () => Promise.reject(new Error('blockiert')) } }); });
+    await p.click('[data-act="nutri-paste"]'); await p.waitForTimeout(350);
+    await top(p).locator('[data-n="clip"]').click();
+    assert.match(await top(p).locator('.form-error').innerText(), /Kein Zugriff auf die Zwischenablage/);
+    // Unbrauchbarer Text → Hinweis, kein Eintrag
+    await top(p).locator('#np-text').fill('Hallo Welt');
+    await top(p).locator('button[type="submit"]').click();
+    assert.match(await top(p).locator('.form-error').innerText(), /Keine Nährwerte erkannt/);
+    assert.equal(await p.evaluate(() => [...document.querySelectorAll('.layer.is-open button, .layer.is-open textarea')].every((e) => e.getBoundingClientRect().height >= 44 || e.closest('.panel-head'))), true, 'Tippflächen ≥ 44');
+    // Kompakte Zeile über das Textfeld
+    await top(p).locator('#np-text').fill('1250, 110, 45, 55, 8');
+    await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(400);
+    assert.deepEqual(await vals(), ['1250', '110', '45', '55', '8']);
+    assert.equal(await p.locator('.nrow').count(), 0, 'erst nach „Speichern“ im Tagebuch');
+    assert.equal(await top(p).locator('button[type="submit"]').innerText(), 'Speichern');
+    await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(400);
+    assert.equal(await p.locator('.nrow').count(), 1);
+
+    // Text mit Labels aus der Zwischenablage, Wert in der Vorschau korrigieren
+    await p.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => 'Weihnachtsessen\nKalorien: 1250\nKohlenhydrate: 110\nEiweiß: 45\nFett: 55\nBallaststoffe: 8' } }); });
+    await p.click('[data-act="nutri-paste"]'); await p.waitForTimeout(350);
+    await top(p).locator('[data-n="clip"]').click(); await p.waitForTimeout(400);
+    assert.equal(await top(p).locator('[data-n-input="name"]').inputValue(), 'Weihnachtsessen');
+    assert.deepEqual(await vals(), ['1250', '110', '45', '55', '8']);
+    await top(p).locator('[data-k="kcal"]').fill('1000');
+    await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(400);
+    assert.equal(await p.locator('.nrow').count(), 2);
+    assert.match(await p.locator('.nlist').innerText(), /Weihnachtsessen/);
+    const summary = await p.locator('#view-nutrition').innerText();
+    for (const re of [/2\.250/, /220/, /90/, /110/, /16/]) assert.match(summary, re);
+
+    // Anderer Tag: Eintrag landet dort
+    await p.click('[data-act="nutri-day"][data-dir="-1"]'); await p.waitForTimeout(300);
+    assert.equal(await p.locator('.nrow').count(), 0);
+    await p.click('[data-act="nutri-paste"]'); await p.waitForTimeout(350);
+    await top(p).locator('[data-n="clip"]').click(); await p.waitForTimeout(400);
+    await top(p).locator('button[type="submit"]').click(); await p.waitForTimeout(400);
+    assert.equal(await p.locator('.nrow').count(), 1);
+    await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+    await p.click('.tab[data-tab="nutrition"]'); await p.waitForTimeout(300);
+    assert.equal(await p.locator('.nrow').count(), 2, 'nach Neuladen: heute weiterhin zwei');
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  }, { viewport: { width, height: 844 } });
+}
 
 await check('Kalorien mit Tausenderpunkt: Tagesziel „2.500“ und Schnell-Eintrag „1.200“ werden wie in der Vorschau gespeichert', async (p) => {
   await open(p);

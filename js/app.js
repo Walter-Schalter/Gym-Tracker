@@ -30,7 +30,8 @@ import {
 import { VIZ_COLORS, vizColor, renderLineChart } from './charts.js';
 import { computeMuscleHeatmap, renderHeatmapCard } from './heatmap.js';
 import { RECAP_STYLES, buildRecapData, renderRecapCanvas, exportRecapPng, recapAccent } from './recap.js';
-import { normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros } from './macro-matcher.js';
+import { normMealTemplate, normTemplateList, templateTotals } from './meal-templates.js';
+import { parseNutriText } from './nutri-paste.js';
 import { animateNumbers, animateRings, triggerPrBurst } from './ui-motion.js';
 import { computeWeekReview, listAvailableWeeks } from './week-review.js';
 
@@ -9626,7 +9627,7 @@ function nutriTrackMarkup() {
       <button type="button" class="${cls('npower-btn', dailyStat.dueCount > 0 && dailyStat.doneCount === dailyStat.dueCount && 'is-done')}" data-act="nutri-dailies">
         ${icon('check-circle')}Daily${dailyStat.dueCount ? html` <span class="${cls('badge num', dailyStat.doneCount === dailyStat.dueCount && 'badge--accent')}">${dailyStat.doneCount}/${dailyStat.dueCount}</span>` : ''}
       </button>
-      <button type="button" class="npower-btn" data-act="nutri-matcher">${icon('sparkle')}Restbudget-Matcher</button>
+      <button type="button" class="npower-btn" data-act="nutri-paste" aria-label="Import: Nährwerte aus Text oder Zwischenablage einfügen">${icon('clipboard')}Import</button>
     </div>
 
     ${entries.length ? html`
@@ -10285,10 +10286,10 @@ Actions['nutri-entry'] = (el) => {
  * Wie „Schnell hinzufügen“ bei Yazio: Kalorien, KH, Eiweiß, Fett und Ballaststoffe EINMAL direkt für das
  * Gericht eingeben – ohne Produkt und ohne Grammzahl. Optional als Gericht merken; es steht danach in der
  * Suche und wird mit einem Tipp (Anzahl Portionen) erneut eingetragen.
- * Modi: neuer Eintrag | entry = Schnell-Eintrag bearbeiten | food = gemerktes Gericht bearbeiten.
+ * Modi: neuer Eintrag (prefill = erkannte Werte aus dem Text-Import) | entry = Schnell-Eintrag bearbeiten | food = gemerktes Gericht bearbeiten.
  */
-function openQuickAdd({ date = nutriDate(), name = '', entry = null, food = null } = {}) {
-  const src = entry ? entry.per100 : (food ? food.per100 : null);
+function openQuickAdd({ date = nutriDate(), name = '', entry = null, food = null, prefill = null } = {}) {
+  const src = entry ? entry.per100 : (food ? food.per100 : prefill);
   const factor = entry ? (Number(entry.grams) || 100) / 100 : 1;   // Eintrag mit mehreren Portionen: Gesamtwerte zeigen
   const st = {
     name: entry ? entry.name : (food ? food.name : name),
@@ -10315,7 +10316,7 @@ function openQuickAdd({ date = nutriDate(), name = '', entry = null, food = null
               <span>${NUTRI_META[k].label}</span>
               <span class="input-unit">
                 <input class="input num" type="text" inputmode="decimal" autocomplete="off" value="${st.vals[k]}" placeholder="0" data-n-input="val" data-k="${k}"
-                       data-select-on-focus ${k === 'kcal' ? raw('data-autofocus') : ''}>
+                       data-select-on-focus ${k === 'kcal' && !prefill ? raw('data-autofocus') : ''}>
                 <span>${NUTRI_META[k].unit}</span>
               </span>
             </label>`)}
@@ -10335,7 +10336,7 @@ function openQuickAdd({ date = nutriDate(), name = '', entry = null, food = null
             <input type="checkbox" class="switch" data-n-input="remember" ${st.remember ? raw('checked') : ''}>
           </label>`}`}
       <p class="form-error" role="alert" hidden></p>
-      <button type="submit" class="btn btn--primary btn--lg btn--block">${food || entry ? 'Speichern' : 'Eintragen'}</button>
+      <button type="submit" class="btn btn--primary btn--lg btn--block">${food || entry || prefill ? 'Speichern' : 'Eintragen'}</button>
       ${entry ? html`
         <div class="btn-row namount-more">
           <button type="button" class="btn btn--tonal btn--lg" data-n="repeat">${icon('copy')}Nochmal eintragen</button>
@@ -10344,7 +10345,7 @@ function openQuickAdd({ date = nutriDate(), name = '', entry = null, food = null
     </form>`;
 
   Sheets.open({
-    title: food ? 'Gericht bearbeiten' : (entry ? 'Schnell-Eintrag' : 'Schnell eintragen'),
+    title: food ? 'Gericht bearbeiten' : (entry ? 'Schnell-Eintrag' : (prefill ? 'Import prüfen' : 'Schnell eintragen')),
     subtitle: food ? 'Frühere Einträge behalten ihre Werte' : (date !== todayIso() && !entry ? fmtDate(date, 'full') : ''),
     body: body(),
     onMount(el, handle) {
@@ -10411,6 +10412,49 @@ function openQuickAdd({ date = nutriDate(), name = '', entry = null, food = null
 }
 
 Actions['nutri-quick'] = () => openQuickAdd({ date: nutriDate() });
+
+/* ---------- Nährwerte aus Text / Zwischenablage ------------------------------------------- */
+Actions['nutri-paste'] = () => {
+  const date = nutriDate();
+  Sheets.open({
+    title: 'Nährwerte importieren',
+    subtitle: date !== todayIso() ? fmtDate(date, 'full') : '',
+    body: html`
+      <form class="form" novalidate>
+        <button type="button" class="btn btn--tonal btn--lg btn--block" data-n="clip">${icon('clipboard')}Aus Zwischenablage einfügen</button>
+        <div class="field">
+          <label class="field-label" for="np-text">Oder Text hier einfügen</label>
+          <textarea class="input input--area" id="np-text" rows="6" autocomplete="off" aria-describedby="np-hint" placeholder="Weihnachtsessen&#10;Kalorien: 1250&#10;Kohlenhydrate: 110&#10;Eiweiß: 45&#10;Fett: 55&#10;Ballaststoffe: 8"></textarea>
+          <p class="field-hint" id="np-hint">Kurzform: 1250, 110, 45, 55, 8 (Kalorien, Kohlenhydrate, Eiweiß, Fett, Ballaststoffe)</p>
+        </div>
+        <p class="form-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn--primary btn--lg btn--block">Werte prüfen</button>
+      </form>`,
+    onMount(el, handle) {
+      const area = el.querySelector('#np-text');
+      const errEl = el.querySelector('.form-error');
+      const fail = (msg) => { errEl.textContent = msg; errEl.hidden = false; haptic('warn'); area.focus(); };
+      const review = () => {
+        if (!area.value.trim()) return fail('Füge zuerst einen Text mit Nährwerten ein.');
+        const hit = parseNutriText(area.value);
+        if (!hit) return fail('Keine Nährwerte erkannt. Nutze z. B. „Kalorien: 1250“ oder „1250, 110, 45, 55, 8“.');
+        handle.close();
+        openQuickAdd({ date, name: hit.name, prefill: hit.vals });
+      };
+      area.addEventListener('input', () => { errEl.hidden = true; });
+      el.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); review(); });
+      el.querySelector('[data-n="clip"]').addEventListener('click', async () => {
+        let text;
+        try { text = await navigator.clipboard.readText(); } catch (_) { text = null; }      // blockiert, abgelehnt oder nicht vorhanden
+        if (handle.closed) return;
+        if (text === null) return fail('Kein Zugriff auf die Zwischenablage. Halte das Textfeld gedrückt und wähle „Einfügen“.');
+        if (!text.trim()) return fail('Die Zwischenablage enthält keinen Text.');
+        area.value = text;
+        review();
+      });
+    }
+  });
+};
 
 /* ---------- Vortag übernehmen --------------------------------------------------------- */
 Actions['nutri-copy'] = (el, ev, forDate) => {
@@ -12921,7 +12965,7 @@ async function maybeShowChangelogV2() {
 }
 
 /* ==========================================================================
-   15 · IRONLOG 4.0 POWER FEATURES (Heatmap, Recap, Vorlagen, Matcher)
+   15 · IRONLOG 4.0 POWER FEATURES (Heatmap, Recap, Vorlagen)
    ========================================================================== */
 
 /** Bild-Datei fürs Teilen-Menü des iPhones („Bild sichern“ legt die Karte in die Fotos) – null, wo das nicht geht. */
@@ -13431,75 +13475,6 @@ Actions['nutri-dailies'] = () => {
   });
 };
 
-Actions['nutri-matcher'] = () => {
-  const date = nutriDate();
-  const entries = Nutri.entriesOn(date);
-  const tot = sumEntries(entries);
-  const goal = Nutri.goalFor(date) || {};
-  const remKcal = goal.kcal ? Math.max(0, Math.round(goal.kcal - tot.kcal)) : 500;
-  const remProt = goal.protein ? Math.max(0, Math.round((goal.protein - tot.protein) * 10) / 10) : 35;
-  const matches = matchRemainingMacros({ remainingKcal: remKcal, remainingProtein: remProt, foods: Nutri.foods, maxResults: 6 });
-
-  Sheets.open({
-    title: 'Restbudget-Matcher',
-    subtitle: 'Passende Lebensmittel aus deiner Liste',
-    className: 'layer--tall',
-    body: html`
-      <div style="display:flex;flex-direction:column;gap:12px">
-        <div class="matcher-summary num">
-          <div class="hm-kpi"><span>Offene Kalorien</span><b>${goal.kcal ? `${fmtNum(remKcal, 0)} kcal` : 'Kein Ziel (500 kcal Basis)'}</b></div>
-          <div class="hm-kpi"><span>Offenes Eiweiß</span><b>${goal.protein ? `${fmtNum(remProt, 1)} g` : 'Kein Ziel (35 g Basis)'}</b></div>
-        </div>
-
-        ${matches.length ? html`
-          <div class="matcher-list">
-            ${matches.map((m, idx) => html`
-              <div class="matcher-card">
-                <div class="matcher-main">
-                  <span class="matcher-tag">${m.tag} · ${m.score}%</span>
-                  <span class="matcher-title">${m.items.map((it) => `${fmtNum(it.grams, 0)} g ${it.food.name}`).join(' + ')}</span>
-                  <span class="matcher-sub num">${fmtNum(m.kcal, 0)} kcal · ${fmtNum(m.protein, 1)} g E · ${fmtNum(m.carbs, 0)} g KH · ${fmtNum(m.fat, 0)} g F</span>
-                </div>
-                <button type="button" class="btn btn--primary btn--sm" data-match-idx="${idx}">Buchen</button>
-              </div>`)}
-          </div>` : html`
-          <div class="card">${emptyState({
-            iconName: 'sparkle',
-            title: remKcal < 30 && remProt < 3 ? 'Tagesbudget bereits erfüllt' : 'Zu wenig eigene Lebensmittel',
-            text: remKcal < 30 && remProt < 3
-              ? 'Du hast dein Kalorien- und Eiweißziel für diesen Tag praktisch erreicht.'
-              : 'Lege zuerst ein paar Lebensmittel in deiner Liste an, damit der Matcher passende Kombinationen berechnen kann.'
-          })}</div>`}
-      </div>`,
-    onMount(el, handle) {
-      el.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-match-idx]');
-        if (!btn) return;
-        const m = matches[Number(btn.dataset.matchIdx)];
-        if (!m) return;
-        const time = nowHHMM();
-        const add = m.items.map((it) => normNutriEntry({
-          id: uid('ne'),
-          date,
-          time,
-          foodId: it.food.id,
-          name: it.food.name,
-          grams: it.grams,
-          per100: it.food.per100
-        })).filter(Boolean);
-        if (add.length) {
-          Nutri.saveEntries(add);
-          for (const it of m.items) Nutri.markUsed(it.food);
-          haptic('success');
-          handle.close();
-          renderView('nutrition');
-          toast('Vorschlag eingetragen', { type: 'success' });
-        }
-      });
-    }
-  });
-};
-
 /* ---------- Was ist neu (Changelog) --------------------------------------------------------- */
 Actions['changelog'] = () => {
   Sheets.open({
@@ -13538,7 +13513,7 @@ if (window.__IRONLOG_TEST__ && typeof window.__IRONLOG_TEST__ === 'object') {
     CHANGELOG, THEMES, themeById, WG, normWeightGoals, withWeightTarget, weightGoalStatus, linFit, weightTrend, hallDays, weightForecast, fmtForecastSpan, fmtApproxDate, forecastHint,
     finishDraft, calendarMonth, upsertSession,
     html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion,
-    normMealTemplate, normTemplateList, templateTotals, matchRemainingMacros, normCreatineList,
+    normMealTemplate, normTemplateList, templateTotals, normCreatineList,
     DAILY_CREATINE_ID, defaultDailies, normDailyItem, normDailyList, normDailyLog, isDailyDue, nextDailyDue, upcomingDailyDates, dailyScheduleLabel, calcMealStreak, applyBackup,
     detectSetPR, computeMuscleHeatmap, hasSidedMeasures, draftSiblingSets, draftPrScope, prChipLabel, factoryReset, savedWorkSets,
     fmtSetShort, offToPrefill, computeWeekReview, listAvailableWeeks,
