@@ -35,8 +35,8 @@ und erhält Fokus/Eingaben, Ereignisse laufen über Delegation (`data-act` → `
 
 ## Feste Regeln
 1. **Datenbank:** IndexedDB `GymProgressDB` Version 1 und ihre Stores/Schlüssel **nie ändern**, ohne vorher zu fragen.
-   `Gym-Tracker` und `ironlog-test` laufen unter derselben Adresse `walter-schalter.github.io` und teilen sich im selben Browser
-   **dieselbe Datenbank**: Was der Teststand schreibt oder löscht, trifft auch die echten Trainingsdaten.
+   `ironlog-test` liegt unter derselben Adresse `walter-schalter.github.io`, hat seit 4.7.1 aber eigene Namen (`IronlogTestDB`,
+   `ironlogtest_…`). Diese Namen beim Übernehmen von Code aus dem Teststand **nie** hierher kopieren, sonst wirkt die App leer.
 2. **Backup:** Format `IRONLOG_GYM_TRACKER` v10 muss einspielbar bleiben; neue Felder nur optional.
 3. **Offline-first:** keine CDNs, keine Web-Schriften, keine externen Skripte. Einzige Netzquelle: Open Food Facts auf Tipp.
 4. **Build-Kennung überall gleich** (Format `X.Y.Z-pulse`):
