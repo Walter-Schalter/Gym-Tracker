@@ -63,6 +63,16 @@ export function calcBodyweightBase(bodyKg, cfg) {
   return { enabled: true, hasBodyKg: true, bodyKg: bw, pct, clothingKg, belt, beltKg, gearKg, rawTotalKg, baseKg };
 }
 
+/**
+ * Satz mit Körpergewicht-Gesamtlast (ab 4.6.0: weight = Basis + Zusatz, mit bwBase/bwExtra). Ältere Sätze derselben
+ * Übung tragen nur das Zusatzgewicht in weight – beide Arten werden in Bestwerten und Vergleichen nie direkt verglichen.
+ */
+export function isBwTotalSet(s) {
+  if (!s || s.bwBase === null || s.bwBase === undefined || s.bwBase === '') return false;
+  const base = Number(s.bwBase);
+  return Number.isFinite(base) && base > 0;
+}
+
 export function calcBodyweightTotal(baseKg, extraKg) {
   return Math.max(0, Math.round(((Number(baseKg) || 0) + (Number(extraKg) || 0)) * 100) / 100);
 }
@@ -189,8 +199,9 @@ export function splitWeekdays(split) {
  * Ermittelt historische Bestwerte (e1RM, Maximalgewicht, Satzvolumen) einer Übung an einem Gerät.
  * untilDate/untilTs: nur Einheiten bis zu diesem Tag (am selben Tag: nur vorher gespeicherte) – beim Bearbeiten
  * oder Nachtragen zählen spätere Einheiten nicht mit.
+ * bwTotal: true = nur Sätze mit Körpergewicht-Gesamtlast, false = nur Sätze ohne, null = alle (wie bisher).
  */
-export function exerciseRecords(sessions, exerciseId, machineId, excludeSessionId = null, untilDate = null, untilTs = null) {
+export function exerciseRecords(sessions, exerciseId, machineId, excludeSessionId = null, untilDate = null, untilTs = null, bwTotal = null) {
   let bestE1rm = 0;
   let bestWeight = 0;
   let bestSetVolume = 0;
@@ -207,6 +218,7 @@ export function exerciseRecords(sessions, exerciseId, machineId, excludeSessionI
       let hadWork = false;
       for (const s of entry.sets || []) {
         if (!isWorkingSet(s)) continue;
+        if (bwTotal !== null && isBwTotalSet(s) !== bwTotal) continue;
         const w = Number(s.weight) || 0;
         if (w <= 0) continue;
         hadWork = true;
@@ -240,13 +252,16 @@ export function detectSetPR({ sessions, exerciseId, machineId, set, excludeSessi
   const r = num(set.reps);
   if (w <= 0 || r <= 0) return { isPR: false };
 
-  const rec = exerciseRecords(sessions, exerciseId, machineId, excludeSessionId, untilDate, untilTs);
+  // Gesamtlast-Sätze nur mit Gesamtlast-Sätzen vergleichen, alte Zusatzgewicht-Sätze nur mit alten
+  const bwTotal = isBwTotalSet(set);
+  const rec = exerciseRecords(sessions, exerciseId, machineId, excludeSessionId, untilDate, untilTs, bwTotal);
   if (!rec.count) return { isPR: false, firstBaseline: true };
 
   let bestE1rm = rec.bestE1rm;
   let bestWeight = rec.bestWeight;
   for (const s of earlierSets || []) {
     if (!s || s === set || !s.completed || s.type === 'warmup') continue;
+    if (isBwTotalSet(s) !== bwTotal) continue;
     const sw = num(s.weight);
     const sr = num(s.reps);
     if (sw <= 0 || sr <= 0) continue;
@@ -295,21 +310,29 @@ export function sessionPRs(sessions, targetSession) {
   const r1 = (v) => Math.round(v * 10) / 10;
   const prs = [];
   for (const g of groups.values()) {
-    const rec = exerciseRecords(prior, g.exerciseId, g.machineId, targetSession.id);
-    if (!rec.count) continue;
-    let bestE1 = 0;
-    let bestSet = null;
-    let heavy = null;
-    for (const s of g.sets) {
-      const e1 = calcE1RM(s.weight, s.reps, s.partials);
-      if (e1 > bestE1) { bestE1 = e1; bestSet = s; }
-      if (!heavy || Number(s.weight) > Number(heavy.weight)) heavy = s;
+    // Gesamtlast-Sätze (Körpergewicht) und Sätze ohne werden getrennt mit ihrer eigenen Historie verglichen
+    let e1rmPr = null;
+    let weightPr = null;
+    for (const bwTotal of [false, true]) {
+      const sets = g.sets.filter((s) => isBwTotalSet(s) === bwTotal);
+      if (!sets.length) continue;
+      const rec = exerciseRecords(prior, g.exerciseId, g.machineId, targetSession.id, null, null, bwTotal);
+      if (!rec.count) continue;
+      let bestE1 = 0;
+      let bestSet = null;
+      let heavy = null;
+      for (const s of sets) {
+        const e1 = calcE1RM(s.weight, s.reps, s.partials);
+        if (e1 > bestE1) { bestE1 = e1; bestSet = s; }
+        if (!heavy || Number(s.weight) > Number(heavy.weight)) heavy = s;
+      }
+      if (bestSet && e1rmBeats(bestE1, rec.bestE1rm)) {
+        if (!e1rmPr) e1rmPr = { kind: 'e1rm', exerciseId: g.exerciseId, machineId: g.machineId, weight: bestSet.weight, reps: bestSet.reps, e1rm: r1(bestE1), deltaE1rm: r1(bestE1 - rec.bestE1rm) };
+      } else if (heavy && Number(heavy.weight) > rec.bestWeight + 0.01) {
+        if (!weightPr) weightPr = { kind: 'weight', exerciseId: g.exerciseId, machineId: g.machineId, weight: heavy.weight, reps: heavy.reps, e1rm: r1(calcE1RM(heavy.weight, heavy.reps, heavy.partials)), deltaE1rm: 0, prevBestWeight: rec.bestWeight };
+      }
     }
-    if (bestSet && e1rmBeats(bestE1, rec.bestE1rm)) {
-      prs.push({ kind: 'e1rm', exerciseId: g.exerciseId, machineId: g.machineId, weight: bestSet.weight, reps: bestSet.reps, e1rm: r1(bestE1), deltaE1rm: r1(bestE1 - rec.bestE1rm) });
-    } else if (heavy && Number(heavy.weight) > rec.bestWeight + 0.01) {
-      prs.push({ kind: 'weight', exerciseId: g.exerciseId, machineId: g.machineId, weight: heavy.weight, reps: heavy.reps, e1rm: r1(calcE1RM(heavy.weight, heavy.reps, heavy.partials)), deltaE1rm: 0, prevBestWeight: rec.bestWeight });
-    }
+    if (e1rmPr || weightPr) prs.push(e1rmPr || weightPr);
   }
   return prs.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'e1rm' ? -1 : 1));
 }

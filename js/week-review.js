@@ -6,7 +6,7 @@
 
 import { CATEGORIES, DEFAULT_VOLUME_TARGETS, WEEKDAYS_SHORT } from './constants.js';
 import { addDays, fmtNum, fmtWeekRange, isoWeek, isValidIso, mondayOf, parseIso, weekdayOf } from './utils.js';
-import { calcSetVolume, effectiveReps, isWorkingSet, isWorkoutSession, shortSplitName, splitWeekdays } from './workout-math.js';
+import { calcSetVolume, effectiveReps, isBwTotalSet, isWorkingSet, isWorkoutSession, shortSplitName, splitWeekdays } from './workout-math.js';
 
 /** ISO-Wochenjahr anhand des Donnerstags einer Woche (Mo + 3 Tage). */
 export function isoWeekYear(mondayIso) {
@@ -63,10 +63,14 @@ export function summarizeExerciseSets(sets) {
   const topReps = Number(topSet.reps) || 0;
   const topPartials = Number(topSet.partials) || 0;
   const setCount = working.length;
+  // Körpergewicht-Gesamtlast ('total'), nur eingegebenes Gewicht ('plain') oder beides gemischt ('mixed')
+  const bwCount = working.filter(isBwTotalSet).length;
+  const bwKind = bwCount === 0 ? 'plain' : bwCount === setCount ? 'total' : 'mixed';
 
   return {
     sets: working,
     setCount,
+    bwKind,
     maxWeight: Math.round(maxWeight * 100) / 100,
     topWeight: Math.round(topWeight * 100) / 100,
     topReps,
@@ -228,9 +232,11 @@ function averageSummaries(summaries, unit) {
   const setCount = Math.round(avg((x) => x.setCount) * 10) / 10;
   const avgSetVolume = setCount > 0 ? Math.round((totalVolume / setCount) * 10) / 10 : 0;
   const wDigits = unit === 'pin' ? 1 : 2;
+  const bwKind = summaries.every((x) => x.bwKind === summaries[0].bwKind) ? summaries[0].bwKind : 'mixed';
   return {
     sets: [],
     setCount,
+    bwKind,
     maxWeight,
     topWeight,
     topReps: topEffReps,
@@ -439,7 +445,8 @@ export function computeWeekReview({
   for (const exId of plan.pendingExerciseIds) pendingCategories.add(catOf(exId));
 
   // Bestimme alle (exerciseId|machineId) Bestwerte zeitlich VOR der Ziel-Einheit (reine Gewichtsprüfung, kein e1RM)
-  const findPriorBestWeight = (sess, exerciseId, machineId) => {
+  // bwTotal: nur Sätze derselben Art (Körpergewicht-Gesamtlast bzw. ohne) zählen
+  const findPriorBestWeight = (sess, exerciseId, machineId, bwTotal = null) => {
     let best = 0;
     let count = 0;
     const sts = sess.timestamp || 0;
@@ -451,6 +458,7 @@ export function computeWeekReview({
         let hasWork = false;
         for (const st of e.sets || []) {
           if (!isWorkingSet(st)) continue;
+          if (bwTotal !== null && isBwTotalSet(st) !== bwTotal) continue;
           const w = Number(st.weight) || 0;
           if (w > 0) {
             hasWork = true;
@@ -616,11 +624,15 @@ export function computeWeekReview({
       totalWeekSets += cur.setCount;
       if (unit === 'kg') totalWeekKg += cur.totalVolume;
 
-      const priorBest = findPriorBestWeight(sess, item.exerciseId, item.machineId);
+      const priorBest = cur.bwKind === 'mixed' ? { best: 0, count: 0 } : findPriorBestWeight(sess, item.exerciseId, item.machineId, cur.bwKind === 'total');
       const isWeightPR = priorBest.count > 0 && cur.maxWeight > priorBest.best + wEps;
       if (isWeightPR) weightPrCount++;
 
-      const base = lookupBaseline(sess, item.exerciseId, item.machineId, unit);
+      let base = lookupBaseline(sess, item.exerciseId, item.machineId, unit);
+      // Alte Sätze (nur Zusatzgewicht) und neue mit Körpergewicht-Gesamtlast nicht direkt vergleichen: neue Basis
+      if (base.summary && (base.summary.bwKind !== cur.bwKind || cur.bwKind === 'mixed')) {
+        base = { summary: null, sourceKind: 'new', sourceLabel: 'Neu', isFallback: false };
+      }
       let cmp = null;
       let status = 'new';
       let badge = base.sourceKind === 'missing' ? base.sourceLabel : 'Neu';

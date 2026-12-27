@@ -2,6 +2,10 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.7.1 – 27.12.2026
+- **Korrektur bei Körpergewicht-Übungen:** Alte Sätze (nur Zusatzgewicht) und neue Sätze mit Gesamtgewicht werden nicht mehr direkt verglichen – keine falschen PRs nach dem Einschalten, Wochenstand und Verlauf springen nicht mehr. Alte Werte siehst du im Verlauf als eigene Linie.
+- **Mehr Schutz für deine Daten:** Ist der Ersatzspeicher beschädigt, wird er nicht mehr überschrieben – du bekommst stattdessen eine Meldung.
+
 ## 4.7.0 – 24.12.2026
 - **Ernährung › Tracking – „Import“ neben „Daily“:** Nährwerte aus der Zwischenablage oder als Text einfügen, in der Vorschau prüfen und speichern. Erkennt Text mit Bezeichnungen (ein- oder mehrzeilig, optional mit Name) und die Kurzform `1250, 110, 45, 55, 8` (Kalorien, Kohlenhydrate, Eiweiß, Fett, Ballaststoffe).
 - **Entfernt:** Restbudget-Matcher.

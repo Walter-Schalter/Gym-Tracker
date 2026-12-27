@@ -134,6 +134,23 @@ export const Storage = {
     try { return JSON.parse(rawVal); } catch (_) { return null; }
   },
 
+  /**
+   * Liste zum Ändern lesen (Ersatzspeicher). Ein vorhandener, aber unlesbarer Eintrag wird nicht als leere Liste
+   * behandelt – sonst würde das Zurückschreiben alle Einträge überschreiben. Der Fehler kommt über Storage.bg an.
+   */
+  _lsGetListForWrite(key) {
+    if (this.mode === 'memory') return this._lsGet(key) || [];
+    const rawVal = localStorage.getItem(key);
+    if (rawVal === null) return [];
+    let list;
+    try { list = JSON.parse(rawVal); } catch (_) { list = undefined; }
+    if (list === null) return [];
+    if (!Array.isArray(list)) {
+      throw new Error(`Ersatzspeicher „${key}“ ist beschädigt und wurde nicht überschrieben.`);
+    }
+    return list;
+  },
+
   _lsSet(key, value) {
     if (this.mode === 'memory') { this.mem.set(key, clone(value)); return; }
     localStorage.setItem(key, JSON.stringify(value));
@@ -148,7 +165,7 @@ export const Storage = {
 
   async putOne(storeName, item) {
     if (this.mode !== 'idb') {
-      const list = this._lsGet(`ironlog_${storeName}`) || [];
+      const list = this._lsGetListForWrite(`ironlog_${storeName}`);
       const idx = list.findIndex((x) => x.id === item.id);
       if (idx >= 0) list[idx] = item; else list.push(item);
       this._lsSet(`ironlog_${storeName}`, list);
@@ -160,7 +177,7 @@ export const Storage = {
   async putMany(storeName, items) {
     if (!items.length) return;
     if (this.mode !== 'idb') {
-      const list = this._lsGet(`ironlog_${storeName}`) || [];
+      const list = this._lsGetListForWrite(`ironlog_${storeName}`);
       for (const item of items) {
         const idx = list.findIndex((x) => x.id === item.id);
         if (idx >= 0) list[idx] = item; else list.push(item);
@@ -176,7 +193,7 @@ export const Storage = {
 
   async deleteOne(storeName, id) {
     if (this.mode !== 'idb') {
-      const list = this._lsGet(`ironlog_${storeName}`) || [];
+      const list = this._lsGetListForWrite(`ironlog_${storeName}`);
       this._lsSet(`ironlog_${storeName}`, list.filter((x) => x.id !== id));
       return;
     }
@@ -187,7 +204,7 @@ export const Storage = {
     if (!ids.length) return;
     if (this.mode !== 'idb') {
       const drop = new Set(ids);
-      const list = this._lsGet(`ironlog_${storeName}`) || [];
+      const list = this._lsGetListForWrite(`ironlog_${storeName}`);
       this._lsSet(`ironlog_${storeName}`, list.filter((x) => !drop.has(x.id)));
       return;
     }

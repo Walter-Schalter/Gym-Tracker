@@ -20,7 +20,7 @@ import { Storage } from './storage.js';
 import {
   isRealSet, realSets, isWorkingSet, isWorkoutSession, unitLabel,
   DEFAULT_BW_PCT, DEFAULT_BW_CLOTHING_KG, BW_BELT_KG,
-  readBwFields, resolveBwConfig, calcBodyweightBase, calcBodyweightTotal,
+  readBwFields, resolveBwConfig, calcBodyweightBase, calcBodyweightTotal, isBwTotalSet,
   effectiveReps, calcE1RM, calcSetVolume,
   capForgottenTimer as _capForgottenTimer,
   fmtTimer, fmtDurationShort, fmtDurationText, SPLIT_SEPARATOR, shortSplitName,
@@ -809,7 +809,8 @@ function entryBwState(entry, date = null) {
 function effectiveDraftSet(set, bwBase) {
   if (!set || bwBase === null || bwBase === undefined) return set;
   const extra = parseNum(set.weight);
-  return { ...set, weight: extra === null ? 0 : calcBodyweightTotal(bwBase, extra) };
+  // bwBase/bwExtra wie beim Speichern: die PR-Prüfung vergleicht Gesamtlast nur mit gespeicherter Gesamtlast
+  return { ...set, weight: extra === null ? 0 : calcBodyweightTotal(bwBase, extra), bwBase, bwExtra: extra === null ? 0 : extra };
 }
 
 /** Kompakte Satz-Notation: „82,5 × 8 +1“ bzw. mit Zusatzgewicht bei Körpergewicht. */
@@ -1737,15 +1738,35 @@ function trackedExercises() {
  */
 function progressionGroups(exerciseId) {
   const groups = new Map();
+  // Geräte mit Körpergewicht-Gesamtlast (ab 4.6.0): ältere Sätze (nur Zusatzgewicht) bekommen eine eigene Linie,
+  // damit der Verlauf beim Einschalten nicht springt. Ohne Körpergewicht-Sätze bleibt alles wie bisher.
+  const bwMachines = new Set();
+  for (const sess of S.sessions) {
+    for (const entry of sess.entries) {
+      if (entry.exerciseId === exerciseId && entry.sets.some((s) => isWorkingSet(s) && isBwTotalSet(s))) bwMachines.add(entry.machineId);
+    }
+  }
+  const LEGACY = '|nur-zusatz';
   for (let i = S.sessions.length - 1; i >= 0; i--) { // chronologisch aufsteigend
     const sess = S.sessions[i];
     const perMachine = new Map();
     for (const entry of sess.entries) {
       if (entry.exerciseId !== exerciseId) continue;
-      if (!perMachine.has(entry.machineId)) perMachine.set(entry.machineId, { entry, sets: [] });
-      perMachine.get(entry.machineId).sets.push(...entry.sets);
+      const push = (key, list) => {
+        if (!list.length) return;
+        if (!perMachine.has(key)) perMachine.set(key, { entry, sets: [] });
+        perMachine.get(key).sets.push(...list);
+      };
+      if (bwMachines.has(entry.machineId)) {
+        push(entry.machineId, entry.sets.filter((s) => isBwTotalSet(s)));
+        push(entry.machineId + LEGACY, entry.sets.filter((s) => !isBwTotalSet(s)));
+      } else {
+        push(entry.machineId, entry.sets);
+      }
     }
-    for (const [machineId, { entry, sets }] of perMachine) {
+    for (const [groupId, { entry, sets }] of perMachine) {
+      const legacy = groupId.endsWith(LEGACY);
+      const machineId = legacy ? groupId.slice(0, -LEGACY.length) : groupId;
       const working = sets.filter(isWorkingSet);
       if (!working.length) continue;
       let e1rm = 0;
@@ -1760,10 +1781,11 @@ function progressionGroups(exerciseId) {
         const tw = Number(topSet.weight) || 0;
         if (w > tw || (w === tw && effectiveReps(s.reps, s.partials) > effectiveReps(topSet.reps, topSet.partials))) topSet = s;
       }
-      if (!groups.has(machineId)) {
-        groups.set(machineId, { machineId, name: machineName(machineId, entry), unit: unitOf(machineId, entry), points: [] });
+      if (!groups.has(groupId)) {
+        const name = machineName(machineId, entry);
+        groups.set(groupId, { machineId: groupId, name: legacy ? `${name} · alt (nur Zusatz)` : name, unit: unitOf(machineId, entry), points: [] });
       }
-      groups.get(machineId).points.push({
+      groups.get(groupId).points.push({
         t: isoTs(sess.date),
         date: sess.date,
         sessionId: sess.id,
@@ -13520,7 +13542,7 @@ if (window.__IRONLOG_TEST__ && typeof window.__IRONLOG_TEST__ === 'object') {
     normExercise, normMachine, DEFAULT_BW_PCT, DEFAULT_BW_CLOTHING_KG, BW_BELT_KG,
     readBwFields, resolveBwConfig, calcBodyweightBase, calcBodyweightTotal, entryBwState,
     createExercise, updateExercise, createMachine, updateMachine, completeSet, draftFromSession, cleanDraftSet,
-    weeklyVolume
+    weeklyVolume, sessionPRs, effectiveDraftSet, progressionGroups
   });
 } else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();

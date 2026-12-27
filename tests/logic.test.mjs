@@ -1752,7 +1752,7 @@ describe('Körpergewicht-Übungen (Integration, Backup & Wochenstand)', () => {
       assert.equal(legacyDraft.entries[0].sets[0].weight, '90');
       assert.equal(app.entryBwState(legacyDraft.entries[0], '2026-11-23').hasBodyKg, false);
 
-      // Wochenstand vergleicht Gesamtgewicht sauber über die Vorwoche (Vorwoche 90 kg -> diese Woche +5 kg -> 92,5 kg)
+      // Wochenstand: alte Einheit ohne bwBase (nur eingegebenes Gewicht) wird nicht direkt mit Gesamtlast verglichen (ab 4.6.1)
       const pullCurr = app.normSession({
         id: 'curr_pull', date: TODAY, splitId: 'day_tue_pull', splitName: 'Dienstag – Pull', isRestDay: false,
         entries: [{ exerciseId: pull.id, machineId: pullMach.id, sets: [{ weight: 92.5, bwBase: 82.5, bwExtra: 10, reps: 8, type: 'normal', partials: 0, drops: [] }] }]
@@ -1768,8 +1768,9 @@ describe('Körpergewicht-Übungen (Integration, Backup & Wochenstand)', () => {
       const cmp = rev.sessionGroups.flatMap((g) => g.items).find((x) => x.exerciseId === pull.id);
       assert.ok(cmp);
       assert.equal(cmp.cur.maxWeight, 92.5);
-      assert.equal(cmp.base.maxWeight, 90);
-      assert.equal(cmp.status, 'up');
+      assert.equal(cmp.base, null);
+      assert.equal(cmp.status, 'new');
+      assert.equal(cmp.isWeightPR, false);
     } finally {
       app.S.exercises = snap.exercises;
       app.S.machines = snap.machines;
@@ -1779,6 +1780,73 @@ describe('Körpergewicht-Übungen (Integration, Backup & Wochenstand)', () => {
       app.S.draft = snap.draft;
       app.S.drafts = snap.drafts;
       app.Idx.touch();
+    }
+  });
+});
+
+describe('Körpergewicht-Übungen: alte Sätze (nur Zusatz) und neue Sätze (Gesamt) werden nicht direkt verglichen', () => {
+  // Alte Einheiten vor 4.6.0: set.weight = nur Zusatzgewicht, kein bwBase. Neue: set.weight = Gesamt mit bwBase/bwExtra.
+  const oldSess = (id, date, w, reps = 8) => app.normSession({
+    id, date, splitId: 'sp_bw', splitName: 'Pull', isRestDay: false,
+    entries: [{ exerciseId: 'ex_bw', machineId: 'm_bw', sets: [{ weight: w, reps, completed: true, type: 'normal', partials: 0, drops: [] }] }]
+  });
+  const newSet = (extra, reps = 8, base = 81.5) => ({ weight: base + extra, bwBase: base, bwExtra: extra, reps, completed: true, type: 'normal', partials: 0, drops: [] });
+  const newSess = (id, date, sets) => app.normSession({
+    id, date, splitId: 'sp_bw', splitName: 'Pull', isRestDay: false,
+    entries: [{ exerciseId: 'ex_bw', machineId: 'm_bw', sets }]
+  });
+
+  test('PR-Erkennung: erster Satz mit Gesamtgewicht ist kein PR, nur weil vorher nur Zusatzgewicht gespeichert war', () => {
+    const hist = [oldSess('o1', '2026-11-16', 10), oldSess('o2', '2026-11-23', 10)];
+    const r = app.detectSetPR({ sessions: hist, exerciseId: 'ex_bw', machineId: 'm_bw', set: newSet(10) });
+    assert.equal(r.isPR, false);
+    // Danach vergleichen neue Sätze untereinander: mehr Wiederholungen mit Gesamtgewicht = PR
+    const hist2 = hist.concat([newSess('n1', '2026-11-25', [newSet(10)])]);
+    assert.equal(app.detectSetPR({ sessions: hist2, exerciseId: 'ex_bw', machineId: 'm_bw', set: newSet(10) }).isPR, false);
+    assert.equal(app.detectSetPR({ sessions: hist2, exerciseId: 'ex_bw', machineId: 'm_bw', set: newSet(12.5) }).isPR, true);
+    // Alte Sätze ohne bwBase (z. B. Bearbeiten einer alten Einheit) vergleichen weiter nur mit alten Sätzen
+    assert.equal(app.detectSetPR({ sessions: hist2, exerciseId: 'ex_bw', machineId: 'm_bw', set: { weight: '12,5', reps: '8', type: 'normal' } }).isPR, true);
+    assert.equal(app.detectSetPR({ sessions: hist2, exerciseId: 'ex_bw', machineId: 'm_bw', set: { weight: '10', reps: '8', type: 'normal' } }).isPR, false);
+  });
+
+  test('laufendes Training: Satz mit Körpergewicht-Basis trägt die Basis in die PR-Prüfung', () => {
+    const eff = app.effectiveDraftSet({ weight: '10', reps: '8', type: 'normal' }, 81.5);
+    assert.equal(eff.weight, 91.5);
+    assert.equal(eff.bwBase, 81.5);
+    assert.equal(eff.bwExtra, 10);
+    const hist = [oldSess('o1', '2026-11-16', 10), oldSess('o2', '2026-11-23', 10)];
+    assert.equal(app.detectSetPR({ sessions: hist, exerciseId: 'ex_bw', machineId: 'm_bw', set: eff }).isPR, false);
+    // Ohne Basis (kein Körpergewicht eingetragen) bleibt der Satz unverändert
+    const plain = { weight: '10', reps: '8' };
+    assert.equal(app.effectiveDraftSet(plain, null), plain);
+  });
+
+  test('Recap (sessionPRs), Wochenstand und Verlauf springen beim Wechsel nicht', () => {
+    const o1 = oldSess('o1', '2026-11-16', 10);
+    const o2 = oldSess('o2', '2026-11-23', 10);
+    const cur = newSess('n1', TODAY, [newSet(10), newSet(10, 7)]);
+    const all = [cur, o2, o1];
+    same(app.sessionPRs(all, cur), []);
+
+    const rev = app.computeWeekReview({ sessions: all, exercises: [], machines: [], splits: [], today: TODAY, compareMode: 'prev' });
+    const item = rev.sessionGroups.flatMap((g) => g.items).find((x) => x.exerciseId === 'ex_bw');
+    assert.ok(item);
+    assert.equal(item.isWeightPR, false);
+    assert.notEqual(item.status, 'up');
+    assert.equal(item.base, null);
+
+    // Verlauf: alte Punkte (nur Zusatz) als eigene Linie, neue Punkte bleiben unter der Geräte-ID
+    const saved = app.S.sessions;
+    try {
+      app.S.sessions = all;
+      const groups = app.progressionGroups('ex_bw');
+      const main = groups.find((g) => g.machineId === 'm_bw');
+      const legacy = groups.find((g) => g.machineId !== 'm_bw');
+      assert.ok(main && legacy);
+      same(main.points.map((p) => p.maxWeight), [91.5]);
+      same(legacy.points.map((p) => p.maxWeight), [10, 10]);
+    } finally {
+      app.S.sessions = saved;
     }
   });
 });
@@ -1854,6 +1922,53 @@ describe('Sekundäre Muskelgruppen (Normalisierung, CRUD, Wochenvolumen & Backup
       app.S.splits = snap.splits;
       app.S.sessions = snap.sessions;
       app.Idx.touch();
+    }
+  });
+});
+
+describe('Ersatzspeicher (localStorage-Modus): beschädigte Einträge werden nicht überschrieben', () => {
+  test('putOne/putMany/deleteOne/deleteMany werfen bei unlesbarem Eintrag einen Fehler, getAll bleibt wie bisher', async () => {
+    const mem = new Map();
+    const prevLs = globalThis.localStorage;
+    globalThis.localStorage = {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => mem.set(k, String(v)),
+      removeItem: (k) => mem.delete(k)
+    };
+    const { Storage } = await import('../js/storage.js');
+    const prevMode = Storage.mode;
+    try {
+      Storage.mode = 'ls';
+      Storage.revBroken = true;
+      // Normalfall: lesbare Liste wird ergänzt, fehlende Liste neu angelegt
+      await Storage.putOne('sessions', { id: 'a', v: 1 });
+      await Storage.putMany('sessions', [{ id: 'b' }, { id: 'a', v: 2 }]);
+      await Storage.deleteOne('sessions', 'b');
+      same(await Storage.getAll('sessions'), [{ id: 'a', v: 2 }]);
+      await Storage.deleteMany('sessions', ['a']);
+      same(await Storage.getAll('sessions'), []);
+
+      // Beschädigt: der Rohinhalt bleibt erhalten, jede schreibende Methode meldet einen Fehler
+      const broken = '[{"id":"x","weight":80},{"id":"y"';
+      mem.set('ironlog_sessions', broken);
+      await assert.rejects(() => Storage.putOne('sessions', { id: 'z' }));
+      await assert.rejects(() => Storage.putMany('sessions', [{ id: 'z' }]));
+      await assert.rejects(() => Storage.deleteOne('sessions', 'x'));
+      await assert.rejects(() => Storage.deleteMany('sessions', ['x']));
+      assert.equal(mem.get('ironlog_sessions'), broken);
+      // getAll unverändert: liefert bei kaputtem JSON eine leere Liste
+      same(await Storage.getAll('sessions'), []);
+
+      // Fehler kommt über Storage.bg bei onWriteError an
+      const errors = [];
+      Storage.onWriteError = (e) => errors.push(e);
+      await Storage.bg(Storage.putOne('sessions', { id: 'z' }));
+      assert.equal(errors.length, 1);
+      assert.equal(mem.get('ironlog_sessions'), broken);
+    } finally {
+      Storage.mode = prevMode;
+      Storage.onWriteError = null;
+      globalThis.localStorage = prevLs;
     }
   });
 });
