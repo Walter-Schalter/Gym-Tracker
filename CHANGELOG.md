@@ -2,6 +2,10 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.7.2 – 27.12.2026
+- Adresse in einem Hinweis und die Begrüßung beim ersten Start stimmen jetzt (dort stand noch „IRONLOG 2.0 – Das ist neu“).
+- Aufgeräumt: ungenutzter `android/`-Ordner entfernt.
+
 ## 4.7.1 – 27.12.2026
 - **Korrektur bei Körpergewicht-Übungen:** Alte Sätze (nur Zusatzgewicht) und neue Sätze mit Gesamtgewicht werden nicht mehr direkt verglichen – keine falschen PRs nach dem Einschalten, Wochenstand und Verlauf springen nicht mehr. Alte Werte siehst du im Verlauf als eigene Linie.
 - **Mehr Schutz für deine Daten:** Ist der Ersatzspeicher beschädigt, wird er nicht mehr überschrieben – du bekommst stattdessen eine Meldung.

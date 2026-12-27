@@ -103,10 +103,10 @@ await check('App startet ohne Fehler, alle Tabs lassen sich öffnen', async (p) 
   for (const v of ['overview', 'progress', 'body', 'history']) { await p.click(`[data-act="stats-tab"][data-v="${v}"]`); await p.waitForTimeout(120); }
 });
 
-await check('Start-Meldung „IRONLOG 2.0“ erscheint genau einmal', async (p) => {
+await check('Willkommens-Meldung erscheint genau einmal', async (p) => {
   await open(p);
   await p.waitForTimeout(600);
-  assert.equal(await top(p).locator('text=IRONLOG 2.0').count(), 1);
+  assert.equal(await top(p).locator('text=Willkommen bei IRONLOG').count(), 1);
   await closeChangelog(p);
   await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(1200);
   assert.equal(await p.locator('#sheet-root .layer.is-open').count(), 0);

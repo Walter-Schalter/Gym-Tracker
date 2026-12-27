@@ -3,7 +3,7 @@
 Gym- und Ernährungs-Tracker als **Offline-Web-App (PWA)** ohne Build-Schritt.
 Online: https://walter-schalter.github.io/Gym-Tracker/ (GitHub Pages, Branch `main`, Wurzelordner).
 Besitzer: Leon (Android, Galaxy S25 Ultra). Die App muss weiterhin auch auf dem iPhone laufen.
-Das ist die Hauptversion. `Walter-Schalter/ironlog-test` ist der Teststand; ab 4.7.1 sind beide inhaltlich gleich, nur die Speichernamen unterscheiden sich. Deshalb nie ganze Dateien hinüberkopieren.
+Das ist die Hauptversion. `Walter-Schalter/ironlog-test` ist der Teststand; beide haben denselben Funktionsstand (ab 4.7.1). Absichtlich verschieden sind nur Speichernamen sowie Name, Symbol und Start-Farbe (Orange) der Test-App. Deshalb nie ganze Dateien hinüberkopieren.
 
 ## Sprache und Zusammenarbeit
 - Antworten, Commit-Texte, CHANGELOG und Texte in der App auf **Deutsch** (du-Form, Zahlen deutsch: 62,5 · 2.500).
@@ -28,7 +28,6 @@ Das ist die Hauptversion. `Walter-Schalter/ironlog-test` ist der Teststand; ab 4
 | `sw.js` | Service Worker: `BUILD` + vollständige `ASSETS`-Liste (Offline-Cache) |
 | `tests/` | `logic.test.mjs`, `features.test.mjs` (node --test, mit `harness.mjs`), `e2e.mjs` (Playwright, echtes Chromium). Eigene Prüfskripte als `tests/_*` (per `.gitignore` ausgeschlossen) |
 | `vendor/` | ZXing (Barcode-Scanner), lokal – keine CDNs |
-| `android/` | Hinweise/Code für die Android-Hülle – **nicht anfassen**, außer ausdrücklich gewünscht |
 
 Rendering: `html`-Template-Funktion maskiert alle Werte (`raw()` nur bewusst), `patch()` gleicht DOM per `data-key` ab
 und erhält Fokus/Eingaben, Ereignisse laufen über Delegation (`data-act` → `Actions`, `data-change` → `Changes`).
@@ -45,17 +44,20 @@ und erhält Fokus/Eingaben, Ereignisse laufen über Delegation (`data-act` → `
    installiertem Service Worker die Änderung nicht.
 5. **Neue Dateien** unter `css/` oder `js/` immer in `sw.js` → `ASSETS` eintragen (ein Test prüft das).
 6. **Zahlen aus Eingaben** immer über `parseNum` (Komma!) bzw. `parseKcal` (Tausenderpunkt), nie `Number()`.
-7. Kleine, gezielte Änderungen; keine großen Umbauten ohne Auftrag. Kein Satzpausen-/Rest-Timer (ein Test sperrt das).
-8. iPhone **und** Android: Tippflächen ≥ 44 pt, Eingabefelder ≥ 16 px Schrift, Safe Areas, prüfen bei 320/390/412/440 pt,
+7. Korrekturen klein und gezielt halten, keine großen Umbauten ohne Auftrag. Neue Funktionen und Design dagegen hochwertig und mit eigenen Ideen. Kein Satzpausen-/Rest-Timer (ein Test sperrt das).
+8. Android (Chrome, Samsung Internet) zuerst, iPhone muss weiter gehen: Tippflächen ≥ 44 pt, Eingabefelder ≥ 16 px Schrift, Safe Areas, prüfen bei 320/390/412/440 pt,
    hell und dunkel. Helle Schemata: `color-scheme: only light` (sonst färben Android-Browser die Seite selbst um).
 9. Kontraste: Text ≥ 4,5 : 1 in **jedem** der 9 Farbschemata (die Browser-Tests messen das).
 
 ## Tests
 ```bash
 npm test                                   # Logik-Tests (node --test), ca. 1 s
-npm i --no-save playwright@1 && npx playwright install chromium   # einmalig je Umgebung
-npm run test:e2e                           # Browser-Tests, ca. 3–7 min
+npm i --no-save playwright@1 && npx playwright install chromium   # einmalig, nur wenn kein Chromium da ist
+E2E_ONLY="Gewichtsziele" npm run test:e2e   # nur Browser-Tests mit diesem Text im Namen
+npm run test:e2e                           # alle Browser-Tests, ca. 3–7 min
 ```
+Beim Arbeiten nur die passenden Tests, alle Browser-Tests **einmal** am Ende. Änderungen, die nur `*.md` betreffen, brauchen weder
+Browser-Tests noch eine neue Version.
 Nichts pushen, solange ein Test rot ist. Jede Fehlerkorrektur bekommt nach Möglichkeit einen Test, der ohne sie fehlschlägt.
 GitHub Actions (`.github/workflows/tests.yml`) führt beide Stufen bei jedem Push aus.
 
@@ -64,7 +66,3 @@ GitHub Actions (`.github/workflows/tests.yml`) führt beide Stufen bei jedem Pus
 2. Eintrag oben in `CHANGELOG` (`js/constants.js`, für „Was ist neu?“) **und** in `CHANGELOG.md`.
 3. `npm test` und `npm run test:e2e` grün.
 4. Commit auf Deutsch, push auf `main`; nach ca. 1 min prüfen: `https://walter-schalter.github.io/Gym-Tracker/sw.js` zeigt die neue `BUILD`.
-
-## Hinweis zu `GEMINI.md`
-`GEMINI.md` stammt aus der Zeit, als alles in einer `index.html` stand. Für den Aufbau gilt diese Datei;
-die Regeln zu Datenbank, `android/` und kleinen Änderungen gelten weiterhin.
