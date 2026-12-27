@@ -1,15 +1,15 @@
-# IRONLOG2 – Projektregeln für Claude Code
+# IRONLOG – Projektregeln für Claude Code
 
 Gym- und Ernährungs-Tracker als **Offline-Web-App (PWA)** ohne Build-Schritt.
-Online: https://ethgg.github.io/IRONLOG2/ (GitHub Pages, Branch `main`, Wurzelordner).
-Besitzer: Erik (iPhone). Ein Freund nutzt die App auf **Android** (Chrome/Samsung Internet).
+Online: https://walter-schalter.github.io/Gym-Tracker/ (GitHub Pages, Branch `main`, Wurzelordner).
+Besitzer: Leon (Android, Galaxy S25 Ultra). Die App muss weiterhin auch auf dem iPhone laufen.
+Das ist die Hauptversion. `Walter-Schalter/ironlog-test` ist der Teststand; beide sind auseinandergelaufen, also nie ganze Dateien hinüberkopieren.
 
 ## Sprache und Zusammenarbeit
 - Antworten, Commit-Texte, CHANGELOG und Texte in der App auf **Deutsch** (du-Form, Zahlen deutsch: 62,5 · 2.500).
-- Erik liest meist auf dem Handy: Ergebnis zuerst, kurz, keine langen Schritt-Protokolle.
-- Bei größeren Aufträgen: vorher Phasen mit geschätzter Dauer nennen, am Ende tatsächliche Dauer.
-- Fertige, getestete Änderungen **direkt auf `main` pushen** (geht damit online) – ohne vorher zu fragen.
-- Nach jeder Version einen ZIP-Stand erzeugen: `git archive --format=zip -o IRONLOG2-<version>.zip HEAD`.
+- Leon programmiert nicht und liest meist auf dem Handy: Ergebnis zuerst, kurz, einfach, keine langen Schritt-Protokolle.
+- Fertige, getestete Änderungen **direkt auf `main` pushen** (geht damit online) – ohne vorher zu fragen,
+  außer Leon sagt vorher, dass noch nichts gepusht werden soll.
 - **Keine Funktion darf verloren gehen.** Wird etwas ausgeblendet oder umgebaut, muss die Funktion woanders erreichbar bleiben.
 
 ## Aufbau
@@ -24,7 +24,7 @@ Besitzer: Erik (iPhone). Ein Freund nutzt die App auf **Android** (Chrome/Samsun
 | `js/app.js` | App: Zustand `S`, Ansichten `Views.*`, Aktionen `Actions['…']` (über `data-act`), Sheets |
 | `js/constants.js` | `APP_VERSION`, `APP_BUILD`, `THEMES`, `CHANGELOG` („Was ist neu?“ in der App) |
 | `js/storage.js` | IndexedDB `GymProgressDB` v1 |
-| `js/utils.js`, `workout-math.js`, `charts.js`, `heatmap.js`, `recap.js`, `meal-templates.js`, `nutri-paste.js`, `ui-motion.js` | Hilfen, Rechnen (e1RM, PR), Diagramme, Heatmap, Recap-Bild, Mahlzeiten-Vorlagen, Nährwert-Import aus Text, Animationen |
+| `js/utils.js`, `workout-math.js`, `charts.js`, `heatmap.js`, `recap.js`, `meal-templates.js`, `nutri-paste.js`, `ui-motion.js`, `week-review.js` | Hilfen, Rechnen (e1RM, PR), Diagramme, Heatmap, Recap-Bild, Mahlzeiten-Vorlagen, Nährwert-Import aus Text, Animationen, Wochenvergleich |
 | `sw.js` | Service Worker: `BUILD` + vollständige `ASSETS`-Liste (Offline-Cache) |
 | `tests/` | `logic.test.mjs`, `features.test.mjs` (node --test, mit `harness.mjs`), `e2e.mjs` (Playwright, echtes Chromium). Eigene Prüfskripte als `tests/_*` (per `.gitignore` ausgeschlossen) |
 | `vendor/` | ZXing (Barcode-Scanner), lokal – keine CDNs |
@@ -35,6 +35,8 @@ und erhält Fokus/Eingaben, Ereignisse laufen über Delegation (`data-act` → `
 
 ## Feste Regeln
 1. **Datenbank:** IndexedDB `GymProgressDB` Version 1 und ihre Stores/Schlüssel **nie ändern**, ohne vorher zu fragen.
+   `Gym-Tracker` und `ironlog-test` laufen unter derselben Adresse `walter-schalter.github.io` und teilen sich im selben Browser
+   **dieselbe Datenbank**: Was der Teststand schreibt oder löscht, trifft auch die echten Trainingsdaten.
 2. **Backup:** Format `IRONLOG_GYM_TRACKER` v10 muss einspielbar bleiben; neue Felder nur optional.
 3. **Offline-first:** keine CDNs, keine Web-Schriften, keine externen Skripte. Einzige Netzquelle: Open Food Facts auf Tipp.
 4. **Build-Kennung überall gleich** (Format `X.Y.Z-pulse`):
@@ -52,17 +54,16 @@ und erhält Fokus/Eingaben, Ereignisse laufen über Delegation (`data-act` → `
 ```bash
 npm test                                   # Logik-Tests (node --test), ca. 1 s
 npm i --no-save playwright@1 && npx playwright install chromium   # einmalig je Umgebung
-npm run test:e2e                           # Browser-Tests (38 Stück), ca. 3–7 min
+npm run test:e2e                           # Browser-Tests, ca. 3–7 min
 ```
 Nichts pushen, solange ein Test rot ist. Jede Fehlerkorrektur bekommt nach Möglichkeit einen Test, der ohne sie fehlschlägt.
 GitHub Actions (`.github/workflows/tests.yml`) führt beide Stufen bei jedem Push aus.
 
-## Neue Version veröffentlichen (Kurzform – oder `/release`)
+## Neue Version veröffentlichen (Kurzform)
 1. Build-Kennung an allen Stellen aus Regel 4 erhöhen.
 2. Eintrag oben in `CHANGELOG` (`js/constants.js`, für „Was ist neu?“) **und** in `CHANGELOG.md`.
 3. `npm test` und `npm run test:e2e` grün.
-4. Commit auf Deutsch, push auf `main`; nach ca. 1 min prüfen: `https://ethgg.github.io/IRONLOG2/sw.js` zeigt die neue `BUILD`.
-5. ZIP erzeugen.
+4. Commit auf Deutsch, push auf `main`; nach ca. 1 min prüfen: `https://walter-schalter.github.io/Gym-Tracker/sw.js` zeigt die neue `BUILD`.
 
 ## Hinweis zu `GEMINI.md`
 `GEMINI.md` stammt aus der Zeit, als alles in einer `index.html` stand. Für den Aufbau gilt diese Datei;
