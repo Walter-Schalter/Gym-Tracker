@@ -18,7 +18,7 @@ import {
 } from './utils.js';
 import { Storage } from './storage.js';
 import {
-  fmtSinceSet, lastSetDoneAt,
+  fmtSinceSet, lastSetDoneAt, sinceSetEntry,
   isRealSet, realSets, isWorkingSet, isWorkoutSession, unitLabel,
   DEFAULT_BW_PCT, DEFAULT_BW_CLOTHING_KG, BW_BELT_KG,
   readBwFields, resolveBwConfig, calcBodyweightBase, calcBodyweightTotal, isBwTotalSet,
@@ -388,6 +388,7 @@ function normDraft(d) {
   if (Number.isFinite(d.timerStartedAt) && d.timerStartedAt > 0) out.timerStartedAt = d.timerStartedAt;
   if (Number.isFinite(d.timerElapsed) && d.timerElapsed > 0) out.timerElapsed = Math.round(d.timerElapsed);
   if (d.timerManual) out.timerManual = true;
+  if (d.sinceEntryId) out.sinceEntryId = str(d.sinceEntryId);
   if (Number.isFinite(d.viewTs)) out.viewTs = d.viewTs;
   // Entwürfe der alten Version kennen „touched“ nicht: dort zählt, ob etwas eingetragen wurde
   out.legacy = typeof d.touched !== 'boolean';
@@ -1255,7 +1256,7 @@ function syncSinceSet() {
   }, 1000);
 }
 
-/** Kleine Zeit unter der Satznummer: läuft beim nächsten offenen Satz jeder Übung, bleibt nach dem Abhaken stehen. */
+/** Kleine Zeit unter der Satznummer: läuft nur beim nächsten offenen Satz, bleibt nach dem Abhaken stehen. */
 function sinceSetLabel(entry, s) {
   const d = S.draft;
   if (!d || d.editingSessionId) return '';
@@ -1263,7 +1264,7 @@ function sinceSetLabel(entry, s) {
     const text = s.doneAt ? fmtSinceSet(lastSetDoneAt(d.entries, s.doneAt), s.doneAt) : '';
     return text ? html`<small class="set-since">${text}</small>` : '';
   }
-  if (entry.sets.find((x) => !x.completed) !== s) return '';
+  if (entry.sets.find((x) => !x.completed) !== s || sinceSetEntry(d.entries, d.sinceEntryId) !== entry) return '';
   const last = lastSetDoneAt(d.entries);
   const text = fmtSinceSet(last);
   return text ? html`<small class="set-since" data-since-set="${last}">${text}</small>` : '';
@@ -4410,6 +4411,11 @@ function toggleSet(el) {
   } else {
     uncompleteSet(set);
     reconcileTimerAfterUncheck(d);
+  }
+  if (!d.editingSessionId) {
+    // Platz der Satzzeit festhalten, damit sie beim Verschieben von Übungen nicht weiterwandert
+    const target = sinceSetEntry(d.entries);
+    if (target) d.sinceEntryId = target.entryId; else delete d.sinceEntryId;
   }
   blurActive();
 

@@ -2,6 +2,9 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.8.1 – 28.12.2026
+- **Korrektur:** Die Zeit seit dem letzten Satz läuft nur noch bei einer Übung und bleibt dort, auch beim Verschieben oder Tauschen von Übungen.
+
 ## 4.8.0 – 28.12.2026
 - **Zeit seit dem letzten Satz:** steht klein unter der Satznummer beim nächsten offenen Satz und bleibt nach dem Abhaken dort stehen. Kein Ton, kein Vibrieren, kein Hinweis; nach 20 Minuten verschwindet sie von selbst.
 

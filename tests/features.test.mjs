@@ -22,6 +22,7 @@ import {
   calcConsistencyTelemetry,
   fmtSinceSet,
   lastSetDoneAt,
+  sinceSetEntry,
   DEFAULT_BW_PCT,
   DEFAULT_BW_CLOTHING_KG,
   BW_BELT_KG,
@@ -59,8 +60,23 @@ describe('PWA Offline & Architektur-Integrität', () => {
 
     assert.ok(sw.includes(`const BUILD = '${APP_BUILD}'`));
     assert.ok(html.includes(`<meta name="ironlog-build" content="${APP_BUILD}">`));
-    assert.equal(APP_VERSION, '4.8.0');
-    assert.equal(APP_BUILD, '4.8.0-pulse');
+    assert.equal(APP_VERSION, '4.8.1');
+    assert.equal(APP_BUILD, '4.8.1-pulse');
+  });
+
+  test('Zeit seit dem letzten Satz: läuft bei genau einer Übung und wandert beim Verschieben nicht', () => {
+    const ent = (entryId, ...done) => ({ entryId, sets: done.map((doneAt) => ({ completed: doneAt > 0, doneAt })) });
+    const id = (list, keep) => (sinceSetEntry(list, keep) || {}).entryId;
+    const a = ent('a', 100, 0); const b = ent('b', 0, 0); const c = ent('c', 0, 0); const full = ent('f', 200, 300);
+    assert.equal(id([a, b, c]), 'a');
+    assert.equal(id([b, a, c]), 'a', 'angefangene Übung nach unten verschoben');
+    assert.equal(id([full, b, c]), 'b', 'fertig: nächste offene Übung');
+    assert.equal(id([full, c, b], 'b'), 'b', 'die nächste verschoben: Zeit bleibt bei ihr');
+    assert.equal(id([b, full, c], 'b'), 'b', 'die fertige verschoben');
+    assert.equal(id([full, c], 'b'), 'c', 'gemerkte Übung entfernt');
+    assert.equal(id([b, full]), 'b', 'nur davor ist noch etwas offen');
+    assert.equal(id([full]), undefined);
+    assert.equal(id([b, c]), undefined, 'ohne Haken keine Zeit');
   });
 
   test('Zeit seit dem letzten Satz: richtig berechnet und still', () => {

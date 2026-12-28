@@ -131,6 +131,22 @@ export function lastSetDoneAt(entries, before = Infinity) {
   return last;
 }
 
+/**
+ * Bei welcher Übung die Zeit läuft (genau eine): die mit dem letzten Satz, solange sie offene Sätze hat, sonst die
+ * gemerkte (keepId – so bleibt die Zeit beim Verschieben, wo sie ist), sonst die nächste offene in der Reihenfolge.
+ */
+export function sinceSetEntry(entries, keepId = '') {
+  const list = entries || [];
+  const last = lastSetDoneAt(list);
+  if (!last) return null;
+  const isOpen = (e) => (e.sets || []).some((s) => !s.completed);
+  const at = list.findIndex((e) => (e.sets || []).some((s) => s.completed && s.doneAt === last));
+  if (isOpen(list[at])) return list[at];
+  const kept = keepId ? list.find((e) => e.entryId === keepId) : null;
+  if (kept && isOpen(kept)) return kept;
+  return list.slice(at + 1).find(isOpen) || list.slice(0, at).find(isOpen) || null;
+}
+
 /** Zeit seit dem letzten Satz als „1:32“; leer, wenn es nichts Sinnvolles zu zeigen gibt. */
 export function fmtSinceSet(from, to = Date.now()) {
   const ms = to - from;

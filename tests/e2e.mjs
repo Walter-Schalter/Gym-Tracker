@@ -184,6 +184,40 @@ await check('Zeit seit dem letzten Satz: laufendes Training bleibt, nichts versc
   if (process.env.SHOT) await p.locator(`#${id}`).screenshot({ path: process.env.SHOT });
 });
 
+await check('Satzzeit beim Verschieben: bleibt bei ihrer Übung', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await p.click('.tab[data-tab="workout"]');
+  await trainingDay(p);
+  const ids = () => p.locator('.ex-card').evaluateAll((l) => l.map((e) => e.id));
+  const live = () => p.locator('[data-since-set]').evaluateAll((l) => l.map((e) => e.closest('.ex-card').id));
+  const move = async (id, dir) => {
+    await p.click(`#${id} [data-act="entry-menu"]`); await p.waitForTimeout(350);
+    await top(p).locator(`[data-value="${dir}"]`).click(); await p.waitForTimeout(500);
+  };
+  const tick = async (id, j) => {
+    const row = p.locator(`#${id} [data-set="${j}"]`);
+    await row.locator('[data-field="weight"]').first().fill('40'); await row.locator('[data-field="reps"]').first().fill('10');
+    await row.locator('.set-check').click(); await p.waitForTimeout(600);
+  };
+  const [a, b, c] = await ids();
+  const sets = await p.locator(`#${a} [data-set]`).count();
+  await tick(a, 0);
+  assert.deepEqual(await live(), [a], 'nur bei der angefangenen Übung');
+  await move(a, 'down');
+  assert.deepEqual((await ids()).slice(0, 2), [b, a]);
+  assert.deepEqual(await live(), [a], 'angefangene Übung nimmt ihre Zeit mit');
+  await move(a, 'up');
+  for (let j = 1; j < sets; j++) await tick(a, j);
+  assert.deepEqual(await live(), [b], 'Übung fertig: Zeit bei der nächsten');
+  await move(b, 'down');
+  assert.deepEqual((await ids()).slice(0, 3), [a, c, b]);
+  assert.deepEqual(await live(), [b], 'springt nicht auf eine andere Übung');
+  await p.waitForTimeout(600);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(600);
+  assert.deepEqual(await live(), [b], 'auch nach einem Neustart');
+});
+
 await check('Leerer Trainingstag: Skip wird gespeichert und im Kalender markiert', async (p) => {
   await open(p);
   await closeChangelog(p);
