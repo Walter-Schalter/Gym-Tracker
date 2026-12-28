@@ -44,7 +44,7 @@ und erhält Fokus/Eingaben, Ereignisse laufen über Delegation (`data-act` → `
    installiertem Service Worker die Änderung nicht.
 5. **Neue Dateien** unter `css/` oder `js/` immer in `sw.js` → `ASSETS` eintragen (ein Test prüft das).
 6. **Zahlen aus Eingaben** immer über `parseNum` (Komma!) bzw. `parseKcal` (Tausenderpunkt), nie `Number()`.
-7. Korrekturen klein und gezielt halten, keine großen Umbauten ohne Auftrag. Neue Funktionen und Design dagegen hochwertig und mit eigenen Ideen. Kein Satzpausen-/Rest-Timer (ein Test sperrt das).
+7. Korrekturen klein und gezielt halten, keine großen Umbauten ohne Auftrag. Neue Funktionen und Design dagegen hochwertig und mit eigenen Ideen. Satzpause nur als stille Zeit in der Satz-Marke (`.set-since`, ab 4.8.0): nie Ton, Vibration, Countdown, Farbe, Hinweis oder Platzbedarf.
 8. Android (Chrome, Samsung Internet) zuerst, iPhone muss weiter gehen: Tippflächen ≥ 44 pt, Eingabefelder ≥ 16 px Schrift, Safe Areas, prüfen bei 320/390/412/440 pt,
    hell und dunkel. Helle Schemata: `color-scheme: only light` (sonst färben Android-Browser die Seite selbst um).
 9. Kontraste: Text ≥ 4,5 : 1 in **jedem** der 9 Farbschemata (die Browser-Tests messen das).

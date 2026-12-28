@@ -18,6 +18,7 @@ import {
 } from './utils.js';
 import { Storage } from './storage.js';
 import {
+  fmtSinceSet, lastSetDoneAt,
   isRealSet, realSets, isWorkingSet, isWorkoutSession, unitLabel,
   DEFAULT_BW_PCT, DEFAULT_BW_CLOTHING_KG, BW_BELT_KG,
   readBwFields, resolveBwConfig, calcBodyweightBase, calcBodyweightTotal, isBwTotalSet,
@@ -353,7 +354,8 @@ function normDraftSet(s) {
     type,
     partials: (src.partials === null || src.partials === undefined || src.partials === '') ? null : clamp(parseInt(src.partials, 10) || 0, 0, 5),
     drops: (Array.isArray(src.drops) ? src.drops : []).map((d) => ({ weight: toField(d && d.weight), reps: toField(d && d.reps) })),
-    completed: Boolean(src.completed)
+    completed: Boolean(src.completed),
+    ...(src.completed && Number.isFinite(src.doneAt) && src.doneAt > 0 ? { doneAt: src.doneAt } : {})
   };
 }
 
@@ -1232,6 +1234,39 @@ function syncTimerInterval() {
     clearInterval(workoutTimerInterval);
     workoutTimerInterval = null;
   }
+}
+
+/** Zeit seit dem letzten Satz: aktualisiert nur den kleinen Text in der Satz-Marke – kein Ton, kein Vibrieren, kein Hinweis. */
+let sinceSetInterval = null;
+function syncSinceSet() {
+  clearInterval(sinceSetInterval);
+  sinceSetInterval = null;
+  const d = S.draft;
+  if (S.ui.tab !== 'workout' || !d || d.editingSessionId || !fmtSinceSet(lastSetDoneAt(d.entries))) return;
+  sinceSetInterval = setInterval(() => {
+    const els = S.ui.tab === 'workout' ? document.querySelectorAll('[data-since-set]') : [];
+    let live = false;
+    els.forEach((el) => {
+      const text = fmtSinceSet(Number(el.dataset.sinceSet));
+      el.textContent = text;
+      if (text) live = true;
+    });
+    if (!live) { clearInterval(sinceSetInterval); sinceSetInterval = null; }
+  }, 1000);
+}
+
+/** Kleine Zeit unter der Satznummer: läuft beim nächsten offenen Satz jeder Übung, bleibt nach dem Abhaken stehen. */
+function sinceSetLabel(entry, s) {
+  const d = S.draft;
+  if (!d || d.editingSessionId) return '';
+  if (s.completed) {
+    const text = s.doneAt ? fmtSinceSet(lastSetDoneAt(d.entries, s.doneAt), s.doneAt) : '';
+    return text ? html`<small class="set-since">${text}</small>` : '';
+  }
+  if (entry.sets.find((x) => !x.completed) !== s) return '';
+  const last = lastSetDoneAt(d.entries);
+  const text = fmtSinceSet(last);
+  return text ? html`<small class="set-since" data-since-set="${last}">${text}</small>` : '';
 }
 
 /** Setzt die automatisch gestartete Startzeit zurück, wenn kein Satz mehr abgehakt ist. */
@@ -3597,6 +3632,7 @@ function workoutMarkup() {
     </div>` : '';
 
   syncTimerInterval();
+  syncSinceSet();
   const elapsedSec = draftElapsedSec(d);
   const timerRunning = Boolean(d.timerStartedAt);
   const timerPaused = !timerRunning && elapsedSec > 0;
@@ -3916,7 +3952,7 @@ function setRow(entry, s, j, chipText, unit, bw = null) {
   return html`
     <div class="${cls('set', `set--${s.type}`, s.completed && 'is-done')}" data-key="${s.sid}" data-set="${j}">
       <div class="set-row">
-        <button type="button" class="set-chip" data-act="set-menu" aria-label="Satz ${n}: ${SET_TYPE_NAMES[s.type]}. Satztyp ändern, kopieren oder entfernen">${chipText}</button>
+        <button type="button" class="set-chip" data-act="set-menu" aria-label="Satz ${n}: ${SET_TYPE_NAMES[s.type]}. Satztyp ändern, kopieren oder entfernen">${chipText}${sinceSetLabel(entry, s)}</button>
         <input class="set-input num" type="text" inputmode="decimal" enterkeyhint="next" ${inputAttrs}
                value="${s.weight}" placeholder="${placeholderW}"
                aria-label="${bwBase !== null ? `Zusatzgewicht in Kilogramm, Satz ${n}` : `${unit === 'pin' ? 'Pin-Stufe' : 'Gewicht in Kilogramm'}, Satz ${n}`}"
@@ -4353,6 +4389,7 @@ function toggleSet(el) {
         : (res.missing === 'weight' ? 'Bitte zuerst die Last eintragen.' : 'Bitte zuerst die Wiederholungen eintragen.'), { type: 'warn' });
       return;
     }
+    if (!d.editingSessionId) set.doneAt = Date.now();
     if (!d.editingSessionId && !d.timerStartedAt && !(d.timerElapsed > 0) && !isRestView(d)) {
       d.timerStartedAt = Date.now();
       syncTimerInterval();

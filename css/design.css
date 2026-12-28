@@ -272,6 +272,11 @@ button.row:active, label.row:active { background: var(--surface-2); }
 .set { border: 0; border-radius: var(--r-md); padding: 4px; }
 .set.is-done { background-color: transparent; background-image: var(--done-wash); }
 .set-chip { border: 0; background: var(--surface-2); border-radius: 12px; font-family: var(--font-num); font-weight: 700; }
+/* Zeit seit dem letzten Satz: klein in der Satz-Marke, ohne Platzbedarf, Farbe oder Bewegung */
+.set-chip { align-content: center; }
+.set-since { display: block; margin-top: 3px; color: var(--ink-3); font-size: 0.625rem; font-weight: 600; line-height: 1; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.set--warmup .set-since, .set--dropset .set-since { color: var(--ink-2); }
+.set-since:empty { display: none; }
 .set-input {
   height: 48px; border: 1.5px solid transparent; border-radius: 14px; background: var(--surface-2);
   font-family: var(--font-num); font-size: 1.1875rem; font-weight: 700;

@@ -155,6 +155,35 @@ await check('Gespeicherte Einheit bearbeiten: erste Eingabe zerstört die Karten
   assert.equal(await reps.inputValue(), '12');
 });
 
+await check('Zeit seit dem letzten Satz: laufendes Training bleibt, nichts verschiebt sich', async (p) => {
+  await open(p);
+  await closeChangelog(p);
+  await p.click('.tab[data-tab="workout"]');
+  await trainingDay(p);
+  const card = p.locator('.ex-card:not(.is-collapsed)').first();
+  const id = await card.getAttribute('id');
+  const row = (j) => p.locator(`#${id} [data-set="${j}"]`);
+  await p.click(`#${id} [data-act="add-set"]`); await p.waitForTimeout(400);
+  for (const j of [0, 1, 2]) { await row(j).locator('[data-field="weight"]').first().fill('40'); await row(j).locator('[data-field="reps"]').first().fill('10'); }
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator('.set-since').count(), 0, 'vor dem ersten Haken keine Zeit');
+  const height = await row(1).evaluate((el) => el.offsetHeight);
+  await row(0).locator('.set-check').click(); await p.waitForTimeout(1500);
+  assert.match(await row(1).locator('.set-since').innerText(), /^0:0[1-3]$/);
+  assert.equal(await row(1).evaluate((el) => el.offsetHeight), height, 'Zeile bleibt gleich hoch');
+  // Neustart mitten im Training: Haken, Trainings-Timer und Satzzeit bleiben
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(600);
+  assert.equal(await row(0).evaluate((el) => el.classList.contains('is-done')), true, 'Haken bleibt');
+  assert.equal(await p.locator('.workout-timer.is-running').count(), 1, 'Trainings-Timer läuft weiter');
+  assert.match(await row(1).locator('.set-since').innerText(), /^0:\d\d$/);
+  await row(1).locator('.set-check').click(); await p.waitForTimeout(300);
+  const frozen = await row(1).locator('.set-since').innerText();
+  await p.waitForTimeout(1400);
+  assert.equal(await row(1).locator('.set-since').innerText(), frozen, 'bleibt nach dem Abhaken stehen');
+  assert.match(await row(2).locator('.set-since').innerText(), /^0:0[1-3]$/);
+  if (process.env.SHOT) await p.locator(`#${id}`).screenshot({ path: process.env.SHOT });
+});
+
 await check('Leerer Trainingstag: Skip wird gespeichert und im Kalender markiert', async (p) => {
   await open(p);
   await closeChangelog(p);

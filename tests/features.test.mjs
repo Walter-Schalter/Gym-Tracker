@@ -1,6 +1,6 @@
 /**
  * IRONLOG 4.0.1 – Modul- & Feature-Tests (ESM nativ in Node)
- * Prüft: Service-Worker-Vollständigkeit, Kein-Satzpausen-Timer-Regel,
+ * Prüft: Service-Worker-Vollständigkeit, stille Zeit seit dem letzten Satz,
  * Live-PR-Erkennung, Symmetrie & Konsistenz, Muskel-Heatmap, Recap-Daten,
  * Mahlzeiten-Vorlagen & Nährwert-Import aus Text.
  */
@@ -20,6 +20,8 @@ import {
   calcE1RM,
   calcMuscleSymmetry,
   calcConsistencyTelemetry,
+  fmtSinceSet,
+  lastSetDoneAt,
   DEFAULT_BW_PCT,
   DEFAULT_BW_CLOTHING_KG,
   BW_BELT_KG,
@@ -57,16 +59,28 @@ describe('PWA Offline & Architektur-Integrität', () => {
 
     assert.ok(sw.includes(`const BUILD = '${APP_BUILD}'`));
     assert.ok(html.includes(`<meta name="ironlog-build" content="${APP_BUILD}">`));
-    assert.equal(APP_VERSION, '4.7.2');
-    assert.equal(APP_BUILD, '4.7.2-pulse');
+    assert.equal(APP_VERSION, '4.8.0');
+    assert.equal(APP_BUILD, '4.8.0-pulse');
   });
 
-  test('Leitplanke: Kein Satzpausen- / Rest-Timer eingebaut', () => {
-    const jsDir = join(root, 'js');
-    for (const file of readdirSync(jsDir)) {
-      const src = readFileSync(join(jsDir, file), 'utf8').toLowerCase();
-      assert.equal(/satzpause|rest.?timer|resttimer|pausentimer/.test(src), false, `${file} enthält keinen Satzpausen-Timer`);
-    }
+  test('Zeit seit dem letzten Satz: richtig berechnet und still', () => {
+    const t = 1_800_000_000_000;
+    const entries = [
+      { sets: [{ completed: true, doneAt: t }, { completed: true, doneAt: t + 92_000 }] },
+      { sets: [{ completed: false, doneAt: t + 500_000 }, { completed: true }] }
+    ];
+    assert.equal(lastSetDoneAt(entries), t + 92_000, 'offene Sätze und alte Haken ohne Zeit zählen nicht');
+    assert.equal(lastSetDoneAt(entries, t + 92_000), t);
+    assert.equal(lastSetDoneAt([]), 0);
+    assert.equal(fmtSinceSet(t, t + 92_000), '1:32');
+    assert.equal(fmtSinceSet(t, t + 5_000), '0:05');
+    assert.equal(fmtSinceSet(t, t + 754_000), '12:34');
+    assert.equal(fmtSinceSet(0, t), '');
+    assert.equal(fmtSinceSet(t, t + 20 * 60_000), '', 'verschwindet nach 20 Minuten');
+    assert.equal(fmtSinceSet(t, t - 1), '');
+    const src = readFileSync(join(root, 'js/app.js'), 'utf8');
+    const body = src.slice(src.indexOf('function syncSinceSet'), src.indexOf('/** Setzt die automatisch gestartete Startzeit'));
+    assert.equal(/haptic\(|toast\(|vibrate|Audio|Notification|animate/.test(body), false, 'kein Ton, kein Vibrieren, kein Hinweis');
   });
 });
 

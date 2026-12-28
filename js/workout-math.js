@@ -117,6 +117,27 @@ export function capForgottenTimer(d) {
   return true;
 }
 
+/** Danach ist es keine Pause zwischen zwei Sätzen mehr – die Anzeige verschwindet still. */
+export const SINCE_SET_MAX_MS = 20 * 60 * 1000;
+
+/** Zeitpunkt des letzten abgehakten Satzes (über alle Übungen), optional nur vor „before“. 0 = keiner. */
+export function lastSetDoneAt(entries, before = Infinity) {
+  let last = 0;
+  for (const e of entries || []) {
+    for (const s of e.sets || []) {
+      if (s.completed && s.doneAt > last && s.doneAt < before) last = s.doneAt;
+    }
+  }
+  return last;
+}
+
+/** Zeit seit dem letzten Satz als „1:32“; leer, wenn es nichts Sinnvolles zu zeigen gibt. */
+export function fmtSinceSet(from, to = Date.now()) {
+  const ms = to - from;
+  if (!(from > 0) || !(ms >= 0) || ms >= SINCE_SET_MAX_MS) return '';
+  return fmtTimer(ms / 1000).replace(/^0(?=\d:)/, '');
+}
+
 export function fmtTimer(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
   const h = Math.floor(s / 3600);
