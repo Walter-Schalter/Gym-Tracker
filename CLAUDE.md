@@ -3,7 +3,7 @@
 Gym- und Ernährungs-Tracker als **Offline-Web-App (PWA)** ohne Build-Schritt.
 Online: https://walter-schalter.github.io/Gym-Tracker/ (GitHub Pages, Branch `main`, Wurzelordner).
 Besitzer: Leon (Android, Galaxy S25 Ultra). Die App muss weiterhin auch auf dem iPhone laufen.
-Das ist die Hauptversion. `Walter-Schalter/ironlog-test` ist der Teststand; beide haben denselben Funktionsstand (ab 4.7.1). Absichtlich verschieden sind nur Speichernamen sowie Name, Symbol und Start-Farbe (Orange) der Test-App. Deshalb nie ganze Dateien hinüberkopieren.
+Das ist die Hauptversion. `Walter-Schalter/ironlog-test` ist der Teststand; dort liegt der Umbau 5.0.0, dessen Aussehen und Aufbau Leon nicht will (29.12.2026: „unordentlich und chaotisch“). Diese App bleibt die Grundlage: Aussehen und Aufbau so lassen, aus dem Teststand nur Rechnungen und einzelne gewünschte Funktionen übernehmen, nie ganze Dateien.
 
 ## Sprache und Zusammenarbeit
 - Antworten, Commit-Texte, CHANGELOG und Texte in der App auf **Deutsch** (du-Form, Zahlen deutsch: 62,5 · 2.500).
@@ -23,6 +23,7 @@ Das ist die Hauptversion. `Walter-Schalter/ironlog-test` ist der Teststand; beid
 | `css/design.css` | **Design „Pulse“ (ab 4.2.0)** – wird zuletzt geladen und legt das aktuelle Aussehen über alles. Aussehen ändern = hier ändern. |
 | `js/app.js` | App: Zustand `S`, Ansichten `Views.*`, Aktionen `Actions['…']` (über `data-act`), Sheets |
 | `js/constants.js` | `APP_VERSION`, `APP_BUILD`, `THEMES`, `CHANGELOG` („Was ist neu?“ in der App) |
+| `js/trend.js`, `energy.js`, `plan-calendar.js` | Rechnen ohne Oberfläche: Gewichtstrend und Prognose, Trainings- und Tagesverbrauch, Kalender und Trainingstag/Ruhetag. Gründe und Quellen: `ironlog-test/docs/umbau/RECHNUNGEN.md` |
 | `js/storage.js` | IndexedDB `GymProgressDB` v1 |
 | `js/utils.js`, `workout-math.js`, `charts.js`, `heatmap.js`, `recap.js`, `meal-templates.js`, `nutri-paste.js`, `ui-motion.js`, `week-review.js` | Hilfen, Rechnen (e1RM, PR), Diagramme, Heatmap, Recap-Bild, Mahlzeiten-Vorlagen, Nährwert-Import aus Text, Animationen, Wochenvergleich |
 | `sw.js` | Service Worker: `BUILD` + vollständige `ASSETS`-Liste (Offline-Cache) |

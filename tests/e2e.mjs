@@ -575,7 +575,7 @@ await check('Gewichtsziele: Ziel und Zwischenziel anlegen, Prognose in Kachel un
   assert.equal(await top(p).locator('.wg-tick').count(), 1, 'Marke im Fortschrittsbalken');
   // Quelle unter dem Info-Symbol
   await top(p).locator('[data-n="info"]').click(); await p.waitForTimeout(200);
-  assert.match(await top(p).locator('.wg-info').innerText(), /Hall KD et al\.[\s\S]*Lancet 2011[\s\S]*Hacker’s Diet/);
+  assert.match(await top(p).locator('.wg-info').innerText(), /Hall KD et al\.[\s\S]*Lancet 2011/);
   await top(p).locator('[data-act="layer-close"]').first().click(); await p.waitForTimeout(300);
 
   // Kachel: nächstes Zwischenziel, Restabstand, ungefähre Restzeit
@@ -584,9 +584,19 @@ await check('Gewichtsziele: Ziel und Zwischenziel anlegen, Prognose in Kachel un
   // passt auch auf ein schmales iPhone
   assert.equal(await p.evaluate(() => { const t = document.querySelector('[data-act="weight-goals"]'); return [...t.querySelectorAll('.tgoal > span')].every((s) => s.getBoundingClientRect().right <= t.getBoundingClientRect().right + 1); }), true, 'Kachel-Text ragt nicht hinaus');
 
-  // bleibt nach Neuladen; ein neuer Check-in unter 88 kg hakt das Zwischenziel mit Datum ab
+  // bleibt nach Neuladen; eine einzelne Wiegung unter 88 kg hakt das Zwischenziel noch nicht ab (kann Wasser sein) …
   const today = await p.evaluate(() => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; });
   await putMeta(p, [['bodyWeights', [...weights.filter((w) => w.date !== today), { id: 'now', date: today, kg: 87.8 }]]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await toBody();
+  assert.doesNotMatch((await tile.innerText()).replace(/\s+/g, ' '), /noch 0 kg|82 kg/, 'Zwischenziel bleibt das nächste');
+  await tile.click(); await p.waitForTimeout(350);
+  assert.equal(await top(p).locator('.wg-row.is-done').count(), 0);
+  assert.match(await top(p).locator('.wg-row[data-n="ms"]').innerText(), /zum ersten Mal gewogen, erreicht, sobald der Trend dort ist/);
+  await top(p).locator('[data-act="layer-close"]').first().click(); await p.waitForTimeout(300);
+
+  // … erst wenn auch der Trend dort ist, mit Datum
+  await putMeta(p, [['bodyWeights', weights.map((w) => ({ ...w, kg: Math.round((w.kg - 1.8) * 10) / 10 }))]]);
   await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
   await toBody();
   txt = (await tile.innerText()).replace(/\s+/g, ' ');

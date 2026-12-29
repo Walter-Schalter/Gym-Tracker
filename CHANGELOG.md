@@ -2,6 +2,13 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.9.0 – 29.12.2026
+- **Kalender:** „Offen“ sind nur noch verpasste geplante Trainings. Pausentage zählen von selbst, und was du an einem anderen Tag nachgeholt hast, gilt als erledigt.
+- **Kalorienziel:** Pausentage bekommen das Ziel für Ruhetage, nicht mehr das für Trainingstage.
+- **Gewichtstrend:** läuft der Waage nicht mehr hinterher. Zahl, Linie und Prognose kommen jetzt aus derselben Rechnung. Ein Ziel gilt als erreicht, sobald der Trend dort ist.
+- **Trainingsverbrauch:** war zu hoch geschätzt und ist jetzt niedriger. Der Wert für Trainingstage sinkt dadurch, der für Ruhetage steigt etwas.
+- Deine Einträge bleiben unverändert, nur die Auswertungen rechnen genauer.
+
 ## 4.8.1 – 28.12.2026
 - **Korrektur:** Die Zeit seit dem letzten Satz läuft nur noch bei einer Übung und bleibt dort, auch beim Verschieben oder Tauschen von Übungen.
 

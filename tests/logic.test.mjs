@@ -211,6 +211,13 @@ describe('Ernährung: Ziel-Auflösung mit Trainingstagen', () => {
     assert.equal(app.isTrainingDay(TODAY), true);                // Montag laut Plan
     assert.equal(app.isTrainingDay('2026-12-01'), false);        // Dienstag ohne Plan
   });
+  test('Pausentag im Plan bekommt heute und künftig das Ziel für Ruhetage', () => {
+    app.S.splits = [app.normSplit({ id: 'p1', order: 1, name: 'Montag – Pause', isRest: true, items: [] }), app.normSplit({ id: 'sp1', order: 2, name: 'Dienstag – Push', items: [] })];
+    assert.equal(app.isTrainingDay(TODAY), false);               // Montag: Pausentag
+    assert.equal(app.Nutri.goalFor(TODAY).kcal, 2600);
+    assert.equal(app.isTrainingDay('2026-12-01'), true);
+    assert.equal(app.Nutri.goalFor('2026-12-01').kcal, 2900);
+  });
   test('Ziel je Tag: Trainingstag-Werte, leere Felder übernehmen den Ruhetag', () => {
     const t = app.Nutri.goalFor('2026-11-25');
     assert.equal(t.trainDay, true);
@@ -290,10 +297,10 @@ describe('Körpergewicht: Trend, Verbrauch und g/kg', () => {
     near(st.avg7, 81.0, 1e-9);                                       // Mittel aus 81,3 … 80,7
     near(st.prev7, 81.7, 1e-9);
     near(st.weekDelta, -0.7, 1e-9);
-    near(st.trendPerWeek, -0.7, 1e-9);
+    near(st.trendPerWeek, -0.692, 0.01);                              // gleiche Rechnung wie Trend und Prognose
     assert.equal(app.weightStats([], TODAY), null);
   });
-  test('Trend erst ab 3 Messungen über mind. 7 Tage', () => {
+  test('Trend braucht genug Wiegungen', () => {
     const list = app.normWeightList([{ date: '2026-11-28', kg: 80 }, { date: TODAY, kg: 79.8 }]);
     assert.equal(app.weightStats(list, TODAY).trendPerWeek, null);
   });
@@ -329,21 +336,21 @@ describe('Körpergewicht: Trend, Verbrauch und g/kg', () => {
     const kcal = kcalDays(28, 2200);
     const r0 = app.estimateTdee(app.normWeightList(series(3, 80, 0)), kcal, TODAY);
     assert.equal(r0.ok, false);
-    assert.match(r0.reason, /3 Wiegungen/);
+    assert.match(r0.reason, /wiege dich dreimal/);
     const fewDays = new Map([[app.addDays(TODAY, -1), 2000], [app.addDays(TODAY, -2), 2000]]);
     const r1 = app.estimateTdee(app.normWeightList(series(21, 80, 0)), fewDays, TODAY);
     assert.equal(r1.ok, false);
-    assert.match(r1.reason, /Kalorien an mind\. 7/);
+    assert.match(r1.reason, /Noch 5 Tage Essen/);
   });
-  test('Körperprofil: Startwert BMR × 1,2 ohne genug Daten', () => {
+  test('Körperprofil: Startwert BMR × 1,3 ohne genug Daten', () => {
     const w = app.normWeightList([{ date: TODAY, kg: 80 }]);
     const r = app.estimateTdee(w, new Map(), TODAY, [], { heightCm: 180, sex: 'm' });
-    // Mifflin: 10·80 + 6,25·180 − 5·30 + 5 = 1780 → × 1,2 = 2136
+    // Mifflin: 10·80 + 6,25·180 − 5·30 + 5 = 1780 → × 1,3 = 2314
     assert.equal(r.ok, true);
     assert.equal(r.source, 'prior');
     assert.equal(r.anchor.method, 'mifflin');
     assert.equal(r.anchor.bmr, 1780);
-    assert.equal(r.rest, 2140);
+    assert.equal(r.rest, 2310);
     assert.equal(r.balance, null);
   });
   test('Körperprofil: Untergrenze BMR × 1,15', () => {
@@ -480,31 +487,19 @@ describe('Körpergewicht: Trend, Verbrauch und g/kg', () => {
     assert.equal(d.savedAt, 5);
     assert.ok(app.normNetDraft({ name: '', items: [{ name: 'Reis', per100: { kcal: 350 } }] }));
   });
-  test('Taillen-Check dämpft Gewichtsanstieg', () => {
-    const mk = (waistNow) => app.normWeightList([
-      ...series(35, 80, 0.03).map((c) => ({ ...c })),
-    ].map((c) => c.date === app.addDays(TODAY, -14) ? { ...c, m: { waist: 85 } } : c.date === app.addDays(TODAY, -2) ? { ...c, m: { waist: waistNow } } : c));
-    assert.equal(app.waistSteady(mk(85), app.addDays(TODAY, -1)), true);
-    assert.equal(app.waistSteady(mk(86), app.addDays(TODAY, -1)), false);
-    assert.equal(app.waistSteady(app.normWeightList(series(5, 80, 0)), TODAY), null);
-    const kcal = kcalDays(35, 2800);
-    const steady = app.estimateTdee(mk(85), kcal, TODAY);
-    const grown = app.estimateTdee(mk(86), kcal, TODAY);
-    assert.ok(steady.tdee > grown.tdee, `${steady.tdee} > ${grown.tdee}`);   // weniger als Masse gezählt → höherer Verbrauch
-  });
-  test('Trainingsverbrauch: Dauer, Fallback Sätze × 3,5 + 10 min, MET 4,5–6,5', () => {
+  test('Trainingsverbrauch: Dauer, Fallback Sätze × 3,5 + höchstens 10 min, MET 3,5–5,5', () => {
     const sets = Array.from({ length: 20 }, () => ({ weight: 80, reps: 8, completed: true }));
     const mk = (duration) => app.normSession({ id: `e${duration}`, date: app.addDays(TODAY, -2), splitId: 'sp1', splitName: 'Push', duration,
       entries: [{ exerciseId: 'ex1', machineId: 'm1', sets }] });
     const est = app.sessionEnergy(mk(undefined), 80);
     assert.equal(est.estimatedDuration, true);
     assert.equal(est.minutes, 80);                                    // 20 × 3,5 + 10
-    assert.ok(est.met >= 4.5 && est.met <= 6.5);
+    assert.ok(est.met >= 3.5 && est.met <= 5.5);
     near(est.kcal, (est.met - 1) * 80 * 80 / 60, 15);
     const tracked = app.sessionEnergy(mk(3600), 80);
     assert.equal(tracked.estimatedDuration, false);
     assert.equal(tracked.minutes, 60);
-    assert.ok(tracked.met >= 4.5 && tracked.met <= 6.5);
+    assert.ok(tracked.met >= 3.5 && tracked.met <= 5.5);
     // Einheiten fließen in Training/Ruhe ein: Training = Ruhe + Ø Einheit
     const weights = app.normWeightList(series(35, 80, 0));
     const sessions = [3, 5, 8, 10, 12, 15].map((d, i) => app.normSession({ id: `t${i}`, date: app.addDays(TODAY, -d), splitId: 'sp1', splitName: 'Push', duration: 3600,
@@ -707,10 +702,11 @@ describe('Skip & Krank', () => {
     assert.equal(kindOf('2026-11-05'), 'rest');
     assert.equal(cal.skipped, 1);
     assert.equal(cal.sick, 1);
-    assert.equal(cal.done, 2);
-    // relevant: 2 erledigt + 1 Skip + offene Tage danach (06.–29.11. = 24) – Krank nicht
-    assert.equal(cal.missed, 24);
-    assert.equal(cal.rate, Math.round((2 / (2 + 24 + 1)) * 100));
+    assert.equal(cal.done, 1);                                        // der Pausentag ist kein Training
+    // Im Plan steht nur der Montag: offen sind der 9., 16. und 23.11., Pausentage und Krank zählen nicht
+    assert.equal(cal.missed, 3);
+    assert.equal(kindOf('2026-11-07'), 'rest');                       // zählt von selbst
+    assert.equal(cal.rate, 20);                                       // 1 von 1 + 3 offen + 1 Skip
   });
   test('Training am selben Tag gewinnt über eine Markierung', () => {
     setSessions([session('2026-11-10'), app.normSession({ id: 'x', date: '2026-11-10', isRestDay: true, skipKind: 'skip', entries: [] })]);
@@ -952,7 +948,7 @@ describe('Unabhängige Prüfung 3.2 – behobene Funde', () => {
     const old = app.normWeightList(Array.from({ length: 10 }, (_, i) => ({ id: `o${i}`, date: app.addDays(TODAY, -(70 + i)), kg: 80, createdAt: i })));
     const r = app.estimateTdee(old, kcalDays(30, 2300), TODAY);
     assert.equal(r.ok, false);
-    assert.match(r.reason, /Wiegungen/);
+    assert.match(r.reason, /wiege dich/);
   });
   test('Verbrauch: greift die Untergrenze, heißt die Stufe auch so', () => {
     const weights = app.normWeightList(Array.from({ length: 35 }, (_, i) => ({ id: `w${i}`, date: app.addDays(TODAY, -i), kg: 80, createdAt: i })));
@@ -1108,12 +1104,12 @@ describe('Gewichtsziele und Prognose (3.4)', () => {
       const jump = (arr) => Math.max(...arr.slice(1).map((v, i) => Math.abs(v - arr[i])));
       assert.ok(jump(noisy.smoothed.map((s) => s.kg)) < 0.3 * jump(series(28, 1, 90, -0.07, { noise }).map((w) => w.kg)));
     });
-    test('nur die letzten 28 Tage zählen', () => {
+    test('neue Wiegungen zählen am meisten, ältere verlieren an Gewicht', () => {
       const old = series(20, 2, 100, -0.3, { end: app.addDays(TODAY, -30) });           // steiler Verlauf davor
       const recent = series(14, 2, 90, -0.05).map((w) => ({ ...w, id: `r${w.id}` }));
       const t = app.weightTrend(app.normWeightList([...old, ...recent]), TODAY);
       assert.equal(t.n, 14);
-      near(t.ratePerWeek, -0.35, 0.01);
+      assert.ok(Math.abs(t.ratePerWeek + 0.35) < 0.15, `nah am jüngsten Tempo −0,35, nicht am alten −2,1: ${t.ratePerWeek}`);
     });
     test('Mindestens 5 Check-ins über mindestens 10 Tage – sonst kein Trend', () => {
       assert.equal(app.weightTrend(series(4, 5, 90, -0.07), TODAY).ok, false, '4 Check-ins über 15 Tage');
@@ -1192,11 +1188,11 @@ describe('Gewichtsziele und Prognose (3.4)', () => {
       near(f.plateauKg, 100 - (0.2 / 7) * 365, 1e-9);
       assert.match(app.forecastHint(f, t).long, /flacht bei etwa 90 kg ab/);
     });
-    test('unsicherer Trend: nach oben offene Spanne („mind.“)', () => {
+    test('unsicherer Trend: keine erfundene Spanne', () => {
       const f = app.weightForecast(trend(-0.2, 0.25), 88, TODAY, -1);     // langsamster Fall: kein Fortschritt
       assert.equal(f.status, 'ok');
       assert.equal(f.days.max, Infinity);
-      assert.match(app.fmtForecastSpan(f.days), /^mind\. \d+ Wochen$/);
+      assert.match(app.fmtForecastSpan(f.days), /^ca\. \d+ Wochen, noch unsicher$/);
     });
     test('letzter Check-in liegt zurück: Restzeit zählt ab heute', () => {
       const today = app.addDays(TODAY, 7);
@@ -1209,7 +1205,7 @@ describe('Gewichtsziele und Prognose (3.4)', () => {
       assert.equal(app.fmtForecastSpan({ min: 6, mid: 7, max: 8 }), 'ca. 1 Woche');
       assert.equal(app.fmtForecastSpan({ min: 60, mid: 70, max: 80 }), 'ca. 9–11 Wochen');
       assert.equal(app.fmtForecastSpan({ min: 200, mid: 240, max: 290 }), 'ca. 7–10 Monate');
-      assert.equal(app.fmtForecastSpan({ min: 200, mid: 240, max: Infinity }), 'mind. 7 Monate');
+      assert.equal(app.fmtForecastSpan({ min: 200, mid: 240, max: Infinity }), 'ca. 8 Monate, noch unsicher');
       assert.equal(app.fmtApproxDate(app.addDays(TODAY, 2), TODAY), '');
       assert.equal(app.fmtApproxDate('2026-12-20', TODAY), 'um den 20. Dez.');
       assert.equal(app.fmtApproxDate('2027-01-04', TODAY), 'um den 4. Jan. 2027');
@@ -1382,14 +1378,14 @@ describe('Korrekturen aus der Prüfung (4.1)', () => {
     same(g3.target, { kg: 82, setAt: '2026-11-01', startKg: 90, startDate: '2026-11-01' });
   });
 
-  test('Trend bei unregelmäßigem Wiegen: Rate und Trendgewicht stimmen auf einer Geraden exakt', () => {
+  test('Trend bei unregelmäßigem Wiegen: Rate und Trendgewicht stimmen auf einer Geraden', () => {
     const line = (offsets) => app.normWeightList(offsets.map((o, i) => ({ id: `w${i}`, date: app.addDays(TODAY, -o), kg: 88 + (0.5 / 7) * o })));
     for (const offsets of [[27, 26, 25, 24, 0], [27, 26, 25, 2, 1, 0], [25, 24, 23, 22, 21, 20, 19, 0], [27, 20, 19, 11, 3, 0]]) {
       const tr = app.weightTrend(line(offsets), TODAY);
       assert.equal(tr.ok, true, `${offsets}`);
-      near(tr.ratePerWeek, -0.5, 0.002, `Rate bei ${offsets}: ${tr.ratePerWeek}`);
-      near(tr.trendKg, 88, 0.01, `Trendgewicht bei ${offsets}: ${tr.trendKg}`);
-      tr.smoothed.forEach((p, i) => near(p.kg, 88 + (0.5 / 7) * offsets[i], 0.01));
+      near(tr.ratePerWeek, -0.5, 0.005, `Rate bei ${offsets}: ${tr.ratePerWeek}`);
+      near(tr.trendKg, 88, 0.03, `Trendgewicht bei ${offsets}: ${tr.trendKg}`);
+      tr.smoothed.forEach((p, i) => near(p.kg, 88 + (0.5 / 7) * offsets[i], 0.03));
       const fc = app.weightForecast(tr, 87, TODAY, -1);
       near(fc.days.mid, 14, 0.8, `Prognose bei ${offsets}: ${fc.days && fc.days.mid}`);
     }
@@ -1399,7 +1395,7 @@ describe('Korrekturen aus der Prüfung (4.1)', () => {
     assert.match(app.forecastHint({ status: 'few' }, { n: 7, spanDays: 6 }).short, /ab 10 Tagen/);
     assert.match(app.forecastHint({ status: 'few' }, { n: 2, spanDays: 3 }).short, /ab 5 Check-ins/);
     const stall = app.forecastHint({ status: 'stall' }, { n: 6, spanDays: 12, ratePerWeek: 0.01 });
-    assert.match(stall.long, /über die letzten 12 Tage/);
+    assert.match(stall.long, /praktisch still/);
     assert.doesNotMatch(stall.long, /vier Wochen/);
   });
 

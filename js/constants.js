@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.8.1';
-export const APP_BUILD = '4.8.1-pulse';
+export const APP_VERSION = '4.9.0';
+export const APP_BUILD = '4.9.0-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,17 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.9.0',
+    date: '2026-12-29',
+    items: [
+      'Kalender: „Offen“ sind nur noch verpasste geplante Trainings. Pausentage zählen von selbst, und was du an einem anderen Tag nachgeholt hast, gilt als erledigt.',
+      'Kalorienziel: Pausentage bekommen das Ziel für Ruhetage, nicht mehr das für Trainingstage.',
+      'Gewichtstrend: läuft der Waage nicht mehr hinterher. Zahl, Linie und Prognose kommen jetzt aus derselben Rechnung. Ein Ziel gilt als erreicht, sobald der Trend dort ist.',
+      'Trainingsverbrauch: war zu hoch geschätzt und ist jetzt niedriger. Der Wert für Trainingstage sinkt dadurch, der für Ruhetage steigt etwas.',
+      'Deine Einträge bleiben unverändert, nur die Auswertungen rechnen genauer.'
+    ]
+  },
   {
     v: '4.8.1',
     date: '2026-12-28',
