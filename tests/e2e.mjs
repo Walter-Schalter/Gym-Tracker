@@ -711,6 +711,65 @@ await check('Kontrast im gerenderten DOM: alle Bereiche in allen 9 Farbschemata 
   assert.deepEqual([...new Set(fails)], [], 'zu wenig Kontrast');
 }, { viewport: { width: 390, height: 2400 } });
 
+await check('Ziel ausrechnen: Vorschlag, Übernehmen, Rückgängig; Kontrast in allen Schemata, 320 px ohne Überlauf', async (p) => {
+  await open(p);
+  const day = (n) => p.evaluate((x) => { const d = new Date(); d.setDate(d.getDate() + x); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, n);
+  const toGoals = async () => { await p.click('.tab[data-tab="plan"]'); await p.click('[data-act="plan-tab"][data-v="goals"]'); await p.waitForTimeout(250); };
+  const kcal = () => p.inputValue('[data-change="nutri-goal"][data-set="base"][data-k="kcal"]');
+  const num = async (i = 0) => Number((await top(p).locator('.gp-day .tile-value').nth(i).innerText()).replace(/\D/g, ''));
+  // Ohne Gewicht: Hinweis statt Rechnung
+  await putMeta(p, [['seenChangelogV2', true], ['nutriGoals', [{ from: '2026-01-01', kcal: 2500, protein: 150 }]]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await toGoals(); await p.click('[data-act="goal-plan"]'); await p.waitForTimeout(350);
+  assert.equal(await top(p).locator('[data-gp="take"]').count(), 0);
+  await top(p).locator('[data-gp="body"]').click(); await p.waitForTimeout(400);
+  assert.equal(await p.locator('.tab.is-active').getAttribute('data-tab'), 'stats');
+  // Mit Gewicht, Größe und Geschlecht
+  await putMeta(p, [['bodyProfile', { heightCm: 182, sex: 'm' }], ['bodyWeights', [{ id: 'a', date: await day(-6), kg: 82 }, { id: 'b', date: await day(-3), kg: 82 }, { id: 'c', date: await day(0), kg: 82 }]]]);
+  for (const t of ['graphit', 'ozean', 'violett', 'limette', 'rot', 'gelb', 'orange', 'papier', 'sand']) {
+    await p.evaluate((id) => localStorage.setItem('ironlog_theme', id), t);
+    await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(250);
+    await toGoals(); await p.click('[data-act="goal-plan"]'); await p.waitForTimeout(350);
+    assert.deepEqual(await p.evaluate(domContrast, '#sheet-root .layer.is-open .panel'), [], t);
+  }
+  assert.ok(await p.evaluate(() => [...document.querySelectorAll('#sheet-root .panel-body, #sheet-root .gp-day, #sheet-root .gp-macro')].every((e) => e.scrollWidth <= e.clientWidth + 1)), 'nichts ragt heraus');
+  await top(p).locator('[data-gp="dir"][data-v="keep"]').click(); await p.waitForTimeout(150);
+  const keep = await num();
+  await top(p).locator('[data-gp="dir"][data-v="lose"]').click(); await p.waitForTimeout(150);
+  await top(p).locator('[data-gp="pace"][data-v="0"]').click(); await p.waitForTimeout(150);
+  const slow = await num();
+  await top(p).locator('[data-gp="pace"][data-v="1"]').click(); await p.waitForTimeout(150);
+  const mid = await num();
+  assert.ok(keep > slow && slow > mid, `${keep} > ${slow} > ${mid}`);
+  await top(p).locator('[data-gp="take"]').click(); await p.waitForTimeout(400);
+  assert.equal(Number(await kcal()), mid);
+  assert.equal(await p.inputValue('[data-change="nutri-goal"][data-set="base"][data-k="protein"]'), '150', 'eigenes Eiweißziel bleibt');
+  await p.locator('#toast-root button', { hasText: 'Rückgängig' }).click(); await p.waitForTimeout(300);
+  assert.equal(await kcal(), '2500');
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300); await toGoals();
+  assert.equal(await kcal(), '2500', 'Rückgängig bleibt gespeichert');
+}, { viewport: { width: 320, height: 700 }, hasTouch: true });
+
+await check('Ernährung: Suche mit Menge („skyr 250“, „2 becher skyr“) füllt die Menge vor, Zahl im Namen bleibt Name', async (p) => {
+  await open(p);
+  await putMeta(p, [['seenChangelogV2', true], ['nutriFoods', [
+    { id: 'f1', name: 'Skyr', per100: { kcal: 60, protein: 11 }, portions: [{ id: 'p1', label: 'Becher', grams: 450 }] },
+    { id: 'f2', name: 'Riegel 60', per100: { kcal: 400, protein: 30 } }]]]);
+  await p.reload(); await p.waitForSelector('html.is-ready'); await p.waitForTimeout(300);
+  await p.click('.tab[data-tab="nutrition"]');
+  const search = async (q) => { await p.click('[data-act="nutri-add"]'); await p.waitForTimeout(300); await p.fill('[data-n-input="q"]', q); await p.waitForTimeout(150); return (await top(p).locator('.pick-row').first().innerText()).replace(/\s+/g, ' '); };
+  assert.match(await search('skyr 250'), /250 g · 150 kcal/);
+  await p.keyboard.press('Enter'); await p.waitForTimeout(350);
+  assert.equal(await p.inputValue('#namount-g'), '250');
+  await p.keyboard.press('Enter'); await p.waitForTimeout(350);
+  assert.match(await p.locator('.nrow-sub').first().innerText(), /250 g/);
+  assert.match(await search('2 becher skyr'), /2 × Becher · 540 kcal/);
+  await p.click('[data-n="pick"]'); await p.waitForTimeout(350);
+  assert.deepEqual([await p.inputValue('#namount-f'), await p.inputValue('#namount-g')], ['2', '900']);
+  await top(p).locator('[data-act="layer-close"]').click(); await p.waitForTimeout(350);
+  assert.match(await search('riegel 60'), /400 kcal .* 100 g/, 'Zahl gehört zum Namen');
+});
+
 await check('Handy: Statistik › Verlauf → Ernährung weitet die Seite nicht, Tab-Leiste bleibt im Bild', async (p) => {
   await open(p); await closeChangelog(p);
   for (const [from, to] of [['history', 'nutrition'], ['body', 'nutrition'], ['history', 'plan']]) {

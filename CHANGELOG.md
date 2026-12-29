@@ -2,6 +2,10 @@
 
 In der App: **Daten › Version · Was ist neu?**
 
+## 4.10.0 – 29.12.2026
+- **Ziel ausrechnen:** Unter Plan › Ernährung wählst du Abnehmen, Halten oder Zunehmen und das Tempo. Daraus entstehen Kalorien und Makros, auf Wunsch getrennt für Trainingstage und Ruhetage. Dein Eiweißziel bleibt, „Rückgängig“ stellt das alte Ziel wieder her.
+- **Suche mit Menge:** „skyr 250“ oder „2 stück banane“ zeigt gleich die passenden Werte. Beim Antippen ist die Menge schon eingetragen.
+
 ## 4.9.0 – 29.12.2026
 - **Kalender:** „Offen“ sind nur noch verpasste geplante Trainings. Pausentage zählen von selbst, und was du an einem anderen Tag nachgeholt hast, gilt als erledigt.
 - **Kalorienziel:** Pausentage bekommen das Ziel für Ruhetage, nicht mehr das für Trainingstage.

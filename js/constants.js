@@ -5,8 +5,8 @@
    Datenbanken und Backups bleiben dadurch vollständig kompatibel.
    ========================================================================== */
 
-export const APP_VERSION = '4.9.0';
-export const APP_BUILD = '4.9.0-pulse';
+export const APP_VERSION = '4.10.0';
+export const APP_BUILD = '4.10.0-pulse';
 export const BACKUP_APP_ID = 'IRONLOG_GYM_TRACKER';
 export const BACKUP_VERSION = 10;
 
@@ -56,6 +56,14 @@ export const THEMES = [
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
 export const CHANGELOG = [
+  {
+    v: '4.10.0',
+    date: '2026-12-29',
+    items: [
+      'Ziel ausrechnen: Unter Plan › Ernährung wählst du Abnehmen, Halten oder Zunehmen und das Tempo. Daraus entstehen Kalorien und Makros, auf Wunsch getrennt für Trainingstage und Ruhetage. Dein Eiweißziel bleibt, „Rückgängig“ stellt das alte Ziel wieder her.',
+      'Suche mit Menge: „skyr 250“ oder „2 stück banane“ zeigt gleich die passenden Werte. Beim Antippen ist die Menge schon eingetragen.'
+    ]
+  },
   {
     v: '4.9.0',
     date: '2026-12-29',

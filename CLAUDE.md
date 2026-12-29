@@ -24,6 +24,7 @@ Das ist die Hauptversion. `Walter-Schalter/ironlog-test` ist der Teststand; dort
 | `js/app.js` | App: Zustand `S`, Ansichten `Views.*`, Aktionen `Actions['…']` (über `data-act`), Sheets |
 | `js/constants.js` | `APP_VERSION`, `APP_BUILD`, `THEMES`, `CHANGELOG` („Was ist neu?“ in der App) |
 | `js/trend.js`, `energy.js`, `plan-calendar.js` | Rechnen ohne Oberfläche: Gewichtstrend und Prognose, Trainings- und Tagesverbrauch, Kalender und Trainingstag/Ruhetag. Gründe und Quellen: `ironlog-test/docs/umbau/RECHNUNGEN.md` |
+| `js/goal-plan.js`, `food-query.js` | Rechnen ohne Oberfläche: „Ziel ausrechnen“ (Dialog `openGoalPlan` in `app.js`) und Suche mit Menge („skyr 250“) |
 | `js/storage.js` | IndexedDB `GymProgressDB` v1 |
 | `js/utils.js`, `workout-math.js`, `charts.js`, `heatmap.js`, `recap.js`, `meal-templates.js`, `nutri-paste.js`, `ui-motion.js`, `week-review.js` | Hilfen, Rechnen (e1RM, PR), Diagramme, Heatmap, Recap-Bild, Mahlzeiten-Vorlagen, Nährwert-Import aus Text, Animationen, Wochenvergleich |
 | `sw.js` | Service Worker: `BUILD` + vollständige `ASSETS`-Liste (Offline-Cache) |
