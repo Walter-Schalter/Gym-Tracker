@@ -38,6 +38,8 @@ import {
   WG, weightTrend, weightForecast, hallDays, fmtForecastSpan, forecastHint, fmtKg, fmtKgRate, trendNeeds, trendCurve, createWeightGoalStatus
 } from './trend.js';
 import { ENERGY, createEnergy } from './energy.js';
+import { PACES, MIN_KCAL, planGoals } from './goal-plan.js';
+import { foldText, splitAmount, amountFor, namesPortion } from './food-query.js';
 import { monthOverview, trainingDay } from './plan-calendar.js';
 import { computeWeekReview, listAvailableWeeks } from './week-review.js';
 
@@ -8754,6 +8756,11 @@ const Nutri = {
     this.goals = apply(this.goals);
     this._persist('nutriGoals', apply);
   },
+  removeGoal(from) {
+    const apply = (list) => normGoalList((Array.isArray(list) ? list : []).filter((x) => x && x.from !== from));
+    this.goals = apply(this.goals);
+    this._persist('nutriGoals', apply);
+  },
   /** Angefangene Netto-Analyse sichern (null = löschen). Fehler stören die Eingabe nicht. */
   setNetDraft(d) {
     this.netDraft = d ? normNetDraft(d) : null;
@@ -9213,21 +9220,22 @@ Changes['nutri-time'] = (el) => {
 };
 
 /* ---------- Lebensmittel suchen / auswählen -------------------------------------------- */
-const foldText = (s) => String(s || '').toLocaleLowerCase('de').normalize('NFD').replace(/[̀-ͯ]/g, '');
 
-function searchFoods(query) {
+/** withPortions: Wörter dürfen auch eine Portion des Lebensmittels benennen („skyr becher“). */
+function searchFoods(query, withPortions = false) {
   const q = foldText(query).trim();
   const list = Nutri.foods.slice();
   if (!q) {
     return list.sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0) || (b.uses || 0) - (a.uses || 0) || a.name.localeCompare(b.name, 'de'));
   }
   const words = q.split(/\s+/).filter(Boolean);
-  const digits = q.replace(/\D/g, '');
+  const digits = /[a-z]/.test(q) ? '' : q.replace(/\D/g, '');                 // „skyr 1000“ ist kein Barcode
   return list
     .map((f) => {
       const hay = foldText(`${f.name} ${f.brand}`);
       if (digits.length >= 4 && f.barcode && f.barcode.includes(digits)) return { f, score: 100 };
-      if (!words.every((w) => hay.includes(w))) return null;
+      const names = (w) => withPortions && f.portions.some((p) => namesPortion(p, w));
+      if (!words.some((w) => hay.includes(w)) || !words.every((w) => hay.includes(w) || names(w))) return null;
       const name = foldText(f.name);
       const score = (name.startsWith(words[0]) ? 20 : 0) + Math.min(10, f.uses || 0);
       return { f, score };
@@ -9237,15 +9245,18 @@ function searchFoods(query) {
     .map((x) => x.f);
 }
 
-function foodRow(f) {
+/** typed = mitgetippte Menge: Dann stehen Menge und ihre Werte in der Zeile statt der Werte je 100 g. */
+function foodRow(f, typed = null) {
   const p = f.per100;
+  const v = typed ? valuesFor(p, typed.grams) : null;
+  const amount = typed ? (typed.portion ? `${fmtNum(typed.portion.count, 2)} × ${typed.portion.label}` : fmtG(typed.grams)) : '';
   return html`
     <div class="pick-row" data-key="${f.id}">
       <button type="button" class="pick-food" data-n="pick" data-id="${f.id}">
         <span class="row-icon ${f.kind === 'recipe' ? 'row-icon--accent' : ''}">${icon(f.kind === 'recipe' ? 'layers' : 'apple')}</span>
         <span class="row-text">
           <span class="row-title">${f.name}${f.kind === 'recipe' ? html` <span class="badge">Netto</span>` : ''}</span>
-          <span class="row-sub num">${f.brand ? `${f.brand} · ` : ''}${fmtN('kcal', p.kcal)} kcal · ${fmtN('protein', p.protein)} g E / ${f.quick ? 'Portion' : '100 g'}</span>
+          <span class="row-sub num">${typed ? html`<b class="pick-typed">${amount}</b> · ${fmtN('kcal', v.kcal)} kcal · ${fmtN('protein', v.protein)} g E` : `${f.brand ? `${f.brand} · ` : ''}${fmtN('kcal', p.kcal)} kcal · ${fmtN('protein', p.protein)} g E / ${f.quick ? 'Portion' : '100 g'}`}</span>
         </span>
       </button>
       <button type="button" class="icon-btn" data-n="food-menu" data-id="${f.id}" aria-label="Aktionen für ${f.name}">${icon('more')}</button>
@@ -9265,9 +9276,21 @@ function openFoodPicker({ mode = 'track', date = nutriDate(), onPick = null } = 
   const online = { q: '', status: 'idle', items: [], ctrl: null, timer: 0 };
   const filterOf = () => (['all', 'product', 'recipe'].includes(S.ui.nutri.filter) ? S.ui.nutri.filter : 'all');
   const qTrim = () => query.trim();
+  /** Treffer und mitgetippte Menge. Gibt es ein Lebensmittel mit der Zahl im Namen („Riegel 60“), gilt sie als Name. */
+  const lookup = () => {
+    const f = filterOf();
+    const fits = (x) => (f === 'all' || (f === 'recipe' ? x.kind === 'recipe' : x.kind !== 'recipe')) && !(mode === 'pick' && x.quick);
+    const named = searchFoods(query).filter(fits);
+    const amount = mode === 'track' ? splitAmount(query) : null;
+    if (!amount || (named.length && !amount.sure)) return { found: named, amount: null };
+    const found = searchFoods(amount.text, true).filter(fits);
+    return found.length ? { found, amount } : { found: named, amount: null };
+  };
+  /** Name ohne Menge, für die Online-Suche und neue Produkte. */
+  const nameOnly = () => { const a = mode === 'track' ? splitAmount(query) : null; return a && (a.sure || a.grams) ? a.text : qTrim(); };
 
   const onlineMarkup = () => {
-    const q = qTrim();
+    const q = nameOnly();
     if (filterOf() === 'recipe' || q.length < 3) return '';
     if (online.q === q && online.status === 'loading') {
       return html`<div class="pick-online-head"><span class="nspinner nspinner--sm" aria-hidden="true"></span><span>Suche bei Open Food Facts …</span></div>`;
@@ -9298,7 +9321,7 @@ function openFoodPicker({ mode = 'track', date = nutriDate(), onPick = null } = 
 
   const listMarkup = () => {
     const f = filterOf();
-    const found = searchFoods(query).filter((x) => (f === 'all' || (f === 'recipe' ? x.kind === 'recipe' : x.kind !== 'recipe')) && !(mode === 'pick' && x.quick));
+    const { found, amount } = lookup();
     const shown = found.slice(0, limit);
     let local;
     if (!Nutri.foods.length) {
@@ -9306,7 +9329,7 @@ function openFoodPicker({ mode = 'track', date = nutriDate(), onPick = null } = 
     } else if (!found.length) {
       local = html`<p class="pick-empty">${qTrim() ? `Nichts Gespeichertes für „${qTrim()}“.` : (f === 'recipe' ? 'Noch keine Netto-Analysen.' : 'Noch keine Produkte.')}</p>`;
     } else {
-      local = html`${shown.map(foodRow)}${found.length > shown.length
+      local = html`${shown.map((x) => foodRow(x, amountFor(x, amount)))}${found.length > shown.length
         ? html`<button type="button" class="btn btn--ghost btn--block pick-more" data-n="more">Weitere anzeigen (${fmtNum(found.length - shown.length, 0)})</button>` : ''}`;
     }
     return html`${local}${onlineMarkup()}`;
@@ -9321,7 +9344,7 @@ function openFoodPicker({ mode = 'track', date = nutriDate(), onPick = null } = 
   const bodyMarkup = () => html`
     <div class="pick-search">
       ${icon('search', 'pick-search-icon')}
-      <input class="input" type="search" placeholder="Lebensmittel oder Netto-Analyse suchen" value="${query}" data-autofocus
+      <input class="input" type="search" placeholder="${mode === 'track' ? 'Suchen, z. B. „skyr 250“' : 'Lebensmittel oder Netto-Analyse suchen'}" value="${query}" data-autofocus
              autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" data-n-input="q" aria-label="Suche">
       <button type="button" class="pick-clear" data-n="clear" aria-label="Suche leeren" ${query ? '' : raw('hidden')}>${icon('x')}</button>
     </div>
@@ -9357,7 +9380,7 @@ function openFoodPicker({ mode = 'track', date = nutriDate(), onPick = null } = 
         patch(el.querySelector('[data-filter]'), filterChips());
       };
       const runOnline = async () => {
-        const q = qTrim();
+        const q = nameOnly();
         if (q.length < 3 || filterOf() === 'recipe') return;
         cancelOnline();
         if (!navigator.onLine) { Object.assign(online, { q, status: 'offline', items: [] }); refresh(); return; }
@@ -9381,23 +9404,23 @@ function openFoodPicker({ mode = 'track', date = nutriDate(), onPick = null } = 
         const clr = el.querySelector('[data-n="clear"]');
         if (clr) clr.hidden = !query;
         cancelOnline();
-        if (online.q !== qTrim()) Object.assign(online, { status: 'idle', items: [] });
+        if (online.q !== nameOnly()) Object.assign(online, { status: 'idle', items: [] });
         refresh();
-        if (qTrim().length >= 3) online.timer = setTimeout(runOnline, 700);
+        if (nameOnly().length >= 3) online.timer = setTimeout(runOnline, 700);
       });
       el.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && e.target.matches('[data-n-input="q"]')) {
           e.preventDefault();
-          const f = filterOf();
-          const first = searchFoods(query).find((x) => (f === 'all' || (f === 'recipe' ? x.kind === 'recipe' : x.kind !== 'recipe')) && !(mode === 'pick' && x.quick));
+          const first = lookup().found[0];
           if (first) choose(first);
           else { e.target.blur(); runOnline(); }
         }
       });
       const choose = (food) => {
+        const amount = amountFor(food, lookup().amount);
         handle.close();
         if (mode === 'pick') { if (onPick) onPick(food); return; }
-        openAmountSheet({ food, date });
+        openAmountSheet({ food, date, amount });
       };
       el.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-n]');
@@ -9438,16 +9461,16 @@ function openFoodPicker({ mode = 'track', date = nutriDate(), onPick = null } = 
           Actions['nutri-copy'](null, null, date);
         } else if (what === 'quick') {
           handle.close();
-          openQuickAdd({ date, name: query.trim() });
+          openQuickAdd({ date, name: nameOnly() });
         } else if (what === 'scan') {
           handle.close();
           openScanner({ mode, date, onPick });
         } else if (what === 'new') {
           handle.close();
-          openFoodEditor({ prefill: { name: query.trim() }, then: mode === 'pick' ? 'pick' : 'track', date, onPick });
+          openFoodEditor({ prefill: { name: nameOnly() }, then: mode === 'pick' ? 'pick' : 'track', date, onPick });
         } else if (what === 'manual') {
           handle.close();
-          openFoodEditor({ prefill: { name: query.trim() }, then: 'pick', saveToDb: false, onPick });
+          openFoodEditor({ prefill: { name: nameOnly() }, then: 'pick', saveToDb: false, onPick });
         } else if (what === 'net') {
           handle.close();
           openNetAnalysis({ date });
@@ -9596,12 +9619,13 @@ function repeatNutriEntry(entry) {
  * Fokus liegt direkt im Grammfeld (Zahlentastatur mit Komma). Bei gewählter Portion gibt es zusätzlich
  * ein frei editierbares Faktor-Feld (z. B. 0,8 × Becher).
  */
-function openAmountSheet({ food = null, entry = null, date = nutriDate() }) {
+function openAmountSheet({ food = null, entry = null, date = nutriDate(), amount = null }) {
   const per100 = entry ? entry.per100 : food.per100;
   const portions = food ? food.portions : [];
   const name = entry ? entry.name : food.name;
   const start = entry
     ? { grams: entry.grams, portion: entry.portion ? portions.find((p) => p.label === entry.portion.label) || null : null, count: entry.portion ? entry.portion.count : 1 }
+    : amount ? { grams: amount.grams, portion: amount.portion ? portions.find((p) => p.label === amount.portion.label) || null : null, count: amount.portion ? amount.portion.count : 1 }
     : suggestedAmount(food);
   const st = {
     grams: numToInput(start.grams),
@@ -12095,6 +12119,7 @@ function nutriGoalsMarkup() {
       <h2 class="card-title" id="ngoals-title">${trainOn ? 'Ruhetage' : 'Tagesziele'}</h2>
       <p class="card-sub" style="margin-bottom:12px">Leer lassen = kein Ziel</p>
       <div class="ngoal-rows">${rows('base', rec)}</div>
+      <button type="button" class="btn btn--soft btn--block gp-open" data-act="goal-plan">${icon('target')}Ziel ausrechnen</button>
     </section>
 
     <section class="card card-pad ngoals" aria-labelledby="ngoals-train-title">
@@ -12141,6 +12166,106 @@ function nutriGoalsMarkup() {
         </div>
       </section>` : ''}`;
 }
+
+/* ---------- Ziel ausrechnen: Kalorienziel aus Verbrauch und Tempo (Rechnung in goal-plan.js) ---- */
+function openGoalPlan() {
+  const today = todayIso();
+  const t = estimateTdee(Nutri.weights, nutriKcalByDate(), today, S.sessions, Nutri.profile);
+  const recent = kgList(Nutri.weights).some((w) => w.date <= today && w.date >= addDays(today, -90));
+  if (!t.ok || !recent) {
+    Sheets.open({
+      title: 'Ziel ausrechnen',
+      body: html`
+        <p class="form-intro">Dafür braucht IRONLOG ein aktuelles Gewicht, deine Größe und dein Geschlecht. Alles trägst du unter Statistik › Körper ein.</p>
+        <button type="button" class="btn btn--primary btn--lg btn--block gp-take" data-gp="body">Zu Körper</button>`,
+      onMount(el, handle) { el.addEventListener('click', (e) => { if (e.target.closest('[data-gp="body"]')) { handle.close(); Actions['goto-body'](); } }); }
+    });
+    return;
+  }
+  const goal = weightGoalView(today);
+  const kg = goal.trend.ok ? goal.trend.trendKg : goal.status.currentKg;
+  const target = goal.status.hasTarget && !goal.status.reached ? goal.status.targetKg : null;
+  const rec = Nutri.goalRecord(today);
+  const st = { dir: target === null ? 'keep' : target < kg ? 'lose' : 'gain', pace: 1, split: rec ? rec.trainOn : t.train !== null };
+  const plan = () => planGoals({
+    tdee: t.tdee, rest: t.rest, train: t.train, kg, own: rec, split: st.split, bmr: t.anchor ? t.anchor.bmr : null, heightCm: Nutri.profile.heightCm,
+    rate: st.dir === 'keep' ? 0 : PACES[st.dir][st.pace] * (st.dir === 'lose' ? -1 : 1)
+  });
+  /** Vorauswahl: mittleres Tempo, bei wenig Verbrauch das ruhige. */
+  const presetPace = () => { st.pace = 1; if (st.dir === 'lose' && plan().low) st.pace = 0; };
+  presetPace();
+  const seg = (name, value, options, label) => html`
+    <div class="seg" role="group" aria-label="${label}" style="--seg-n:${options.length};--seg-i:${options.findIndex(([v]) => v === value)}">
+      ${options.map(([v, l]) => html`<button type="button" class="${cls('seg-btn', v === value && 'is-active')}" data-gp="${name}" data-v="${v}" aria-pressed="${v === value ? 'true' : 'false'}">${l}</button>`)}
+    </div>`;
+  const body = () => {
+    const p = plan();
+    const pace = Math.abs(p.pace);
+    const days = target !== null && pace >= 0.07 && (st.dir === 'lose') === (target < kg) ? hallDays(Math.abs(target - kg), pace / 7) : null;
+    const date = days !== null && Number.isFinite(days) ? fmtApproxDate(addDays(today, Math.round(days)), today) : '';
+    const when = days === null ? '' : Number.isFinite(days) ? `Damit wiegst du ${date || 'in den nächsten Tagen'} etwa ${fmtKg(target)}.`
+      : `Bis ${fmtKg(target)} reicht dieses Ziel allein nicht, das Tempo lässt mit der Zeit nach. Rechne unterwegs neu.`;
+    const warn = p.floored ? `Weniger als ${fmtNum(MIN_KCAL, 0)} kcal schlägt IRONLOG nicht vor. Damit ${pace >= 0.07 ? `verlierst du etwa ${fmtNum(pace, 1)} kg pro Woche` : 'hältst du dein Gewicht etwa'}.`
+      : p.over ? `Dein Eiweiß und Fett ergeben schon ${fmtNum(p.over, 0)} kcal mehr als das Ziel.`
+      : p.low ? `Das ist sehr wenig, etwa so viel, wie dein Körper im Liegen braucht.${st.dir === 'lose' && st.pace > 0 ? ' Nimm lieber ein ruhigeres Tempo.' : ''}` : '';
+    const col = (label, d) => html`
+      <div class="gp-day">
+        <p class="tile-label">${label}</p>
+        <p class="tile-value num">${fmtN('kcal', d.kcal)}<small>kcal</small></p>
+        ${NUTRI_KEYS.slice(1).map((k) => html`<p class="gp-macro num"><span>${NUTRI_META[k].short}</span><b>${fmtN(k, d[k])} g</b></p>`)}
+      </div>`;
+    return html`
+      <p class="form-intro">Du verbrauchst am Tag etwa <b>${fmtNum(t.tdee, 0)} kcal</b>. Was willst du mit deinem Gewicht machen?</p>
+      <div class="gp-seg">${seg('dir', st.dir, [['lose', 'Abnehmen'], ['keep', 'Halten'], ['gain', 'Zunehmen']], 'Richtung')}</div>
+      ${st.dir === 'keep' ? '' : html`
+        <p class="field-label">Tempo in kg pro Woche</p>
+        <div class="gp-seg">${seg('pace', String(st.pace), PACES[st.dir].map((v, i) => [String(i), fmtNum(v, 2)]), 'Tempo in Kilo pro Woche')}</div>`}
+      <div class="${cls('gp-days', p.train && 'has-two')}">
+        ${col(p.train ? 'Ruhetag' : 'Jeden Tag', p.base)}
+        ${p.train ? col('Trainingstag', p.train) : ''}
+      </div>
+      ${t.train !== null ? html`
+        <label class="switch-row"><span class="switch-text"><b>An Trainingstagen mehr essen</b><small>Im Schnitt der Woche bleibt es gleich viel.</small></span>
+          <input type="checkbox" class="switch" data-gp-split ${st.split ? raw('checked') : ''}></label>` : ''}
+      ${warn ? html`<div class="notice notice--warn gp-note">${icon('alert')}<div>${warn}</div></div>` : ''}
+      <p class="hint gp-note">${when} ${t.source === 'prior' || t.confidence.days < 18 ? 'Noch ein grober Startwert, nach vier Wochen Essen und Wiegen wird er genauer.' : ''} ${rec && rec.protein ? 'Dein Eiweißziel bleibt die Vorgabe' : 'Eiweiß nach deinem Gewicht'}, Kohlenhydrate füllen auf.</p>
+      <button type="button" class="btn btn--primary btn--lg btn--block gp-take" data-gp="take">Als Ziel übernehmen</button>`;
+  };
+  Sheets.open({
+    title: 'Ziel ausrechnen',
+    body: body(),
+    onMount(el, handle) {
+      el.addEventListener('change', (e) => {
+        if (!e.target.matches('[data-gp-split]')) return;
+        st.split = e.target.checked;
+        haptic();
+        handle.setBody(body());
+      });
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-gp]');
+        if (!b) return;
+        if (b.dataset.gp === 'take') {
+          const p = plan();
+          const prev = Nutri.goals.find((g) => g.from === today) || null;
+          const none = Object.fromEntries(NUTRI_KEYS.map((k) => [k, null]));
+          Nutri.setGoal({ from: today, ...p.base, trainOn: Boolean(p.train), train: p.train || (rec && rec.train) || none });
+          haptic('success');
+          handle.close();
+          renderView('plan');
+          toast(`Neues Ziel: ${fmtNum(p.base.kcal, 0)} kcal${p.train ? `, an Trainingstagen ${fmtNum(p.train.kcal, 0)}` : ''}`, {
+            type: 'success',
+            action: { label: 'Rückgängig', run: () => { if (prev) Nutri.setGoal(prev); else Nutri.removeGoal(today); renderView('plan'); } }
+          });
+          return;
+        }
+        if (b.dataset.gp === 'dir') { st.dir = b.dataset.v; presetPace(); } else st.pace = Number(b.dataset.v);
+        haptic();
+        handle.setBody(body());
+      });
+    }
+  });
+}
+Actions['goal-plan'] = () => openGoalPlan();
 
 Actions['nutri-goal-hist'] = () => {
   S.ui.nutri.goalHistOpen = !S.ui.nutri.goalHistOpen;
@@ -13032,7 +13157,7 @@ if (window.__IRONLOG_TEST__ && typeof window.__IRONLOG_TEST__ === 'object') {
     parseCsv, importDateTime, parseNutritionImport, mergeNutritionImport, parseJsonLenient,
     CHANGELOG, THEMES, themeById, WG, normWeightGoals, withWeightTarget, weightGoalStatus, linFit, weightTrend, hallDays, weightForecast, fmtForecastSpan, fmtApproxDate, forecastHint,
     finishDraft, calendarMonth, upsertSession,
-    html, raw, esc, sessionSummary, searchFoods, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion,
+    html, raw, esc, sessionSummary, searchFoods, splitAmount, amountFor, planGoals, numToInput, fmtNum, RECIPE_MAX_GRAMS, normPortion,
     normMealTemplate, normTemplateList, templateTotals, normCreatineList,
     DAILY_CREATINE_ID, defaultDailies, normDailyItem, normDailyList, normDailyLog, isDailyDue, nextDailyDue, upcomingDailyDates, dailyScheduleLabel, calcMealStreak, applyBackup,
     detectSetPR, computeMuscleHeatmap, hasSidedMeasures, draftSiblingSets, draftPrScope, prChipLabel, factoryReset, savedWorkSets,

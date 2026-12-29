@@ -54,6 +54,8 @@ const ASSETS = [
   'js/week-review.js',
   'js/trend.js',
   'js/energy.js',
+  'js/goal-plan.js',
+  'js/food-query.js',
   'js/plan-calendar.js',
   'js/charts.js',
   'js/heatmap.js',

@@ -340,3 +340,18 @@ button.row:active, label.row:active { background: var(--surface-2); }
 
 /* „+0“ bei Teilwiederholungen: etwas kräftiger, damit es auf jedem Schema lesbar bleibt */
 .set-partial.is-zero { color: var(--ink-3); }
+
+/* Ziel ausrechnen und Suche mit Menge */
+.gp-open { margin-top: 16px; }
+.gp-seg { margin: 12px 0 14px; }
+.gp-seg .seg { background: var(--surface-2); box-shadow: none; }
+.gp-days { display: grid; gap: 10px; margin: 0 0 12px; }
+.gp-days.has-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gp-day { padding: 14px; border-radius: var(--r-md); background: var(--surface-2); }
+.gp-day .tile-value { margin: 2px 0 8px; }
+.gp-macro { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; color: var(--ink-2); font-size: 0.8125rem; }
+.gp-macro b { color: var(--ink); font-weight: 650; white-space: nowrap; }
+@media (max-width: 359px) { .gp-days { gap: 8px; } .gp-day { padding: 12px 10px; } .gp-macro { gap: 4px; } }
+.gp-note { margin-top: 12px; }
+.gp-take { margin-top: 14px; }
+.pick-typed { color: var(--accent); font-weight: 700; }
